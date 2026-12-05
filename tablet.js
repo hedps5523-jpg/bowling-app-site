@@ -168,6 +168,15 @@
   }
   const lab = (t) => h("span", { class: "tblab" }, t);
   const btn = (t, onclick, cls = "") => h("button", { type: "button", class: "tbbtn " + cls, onclick }, t);
+  /* 비고 칸의 엔터(PC 키보드·휴대폰 자판의 완료/이동 키) = 등록. 한글 조합 중에 누른 엔터는 조합이 끝난 뒤 처리하고, 연달아 두 번 등록되지 않게 0.8초 안의 반복은 무시 */
+  const enterRun = (input, fn) => {
+    let wait = false, last = 0;
+    const isEnter = (e) => e.key === "Enter" || e.keyCode === 13;
+    const go = () => { const now = Date.now(); if (now - last < 800) return; last = now; fn(); };
+    input.setAttribute("enterkeyhint", "done"); // 휴대폰 자판에 "다음"(칸 이동) 대신 "완료"가 나오게
+    input.addEventListener("keydown", (e) => { if (e.isComposing || e.keyCode === 229) { if (isEnter(e)) wait = true; return; } if (isEnter(e)) { e.preventDefault(); wait = false; go(); } });
+    input.addEventListener("keyup", (e) => { if (isEnter(e) && wait) { wait = false; setTimeout(go, 0); } });
+  };
   const sel = (opts, value, onchange, cls = "") => { const s = h("select", { class: "tbsel " + cls }, opts.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h("option", { value: v }, t); })); if (value != null) s.value = value; if (onchange) s.onchange = () => onchange(s.value); return s; };
   const card = (...kids) => {
     const list = kids.flat().filter((k) => k != null && k !== false), out = [];
@@ -393,7 +402,7 @@
       const sumChip = h("span", { class: "tbchip" }); // 합계·에버 (넓은 화면 한 줄 입력줄 안에 표시)
       const updChip = () => { const sv = GS.scores.map((x) => +x || 0).filter((x) => x > 0), sm = sv.reduce((a, b) => a + b, 0); sumChip.textContent = `합계 ${sv.length ? sm : "—"} · 에버 ${sv.length ? (sm / sv.length).toFixed(1) : "—"}`; }; updChip();
       scoreIn.forEach((e, i) => { e.onfocus = () => { try { e.select(); } catch {} }; e.oninput = () => { let v = e.value.replace(/\D/g, "").slice(0, 3); if (v.length === 3 && +v > 300) { toast(`${i + 1}G 점수는 1~300점까지만 입력할 수 있어요.`); v = v.slice(0, 2); } e.value = v; GS.scores[i] = v; updChip(); if (v.length === 3) (scoreIn[i + 1] || noteIn).focus(); }; e.onkeydown = (ev) => { if (ev.key === "Enter") saveInput(GS.editing > 0); }; });
-      noteIn.oninput = () => GS.note = noteIn.value; noteIn.onkeydown = (ev) => { if (ev.key === "Enter") saveInput(GS.editing > 0); };
+      noteIn.oninput = () => GS.note = noteIn.value; enterRun(noteIn, () => { GS.note = noteIn.value; saveInput(GS.editing > 0); });
       const add = btn("등록", () => saveInput(false), "pri"), edit = btn("수정", () => saveInput(true));
       add.disabled = GS.editing > 0; edit.disabled = !(GS.editing > 0);
       inputCard = card(lab("게임일"), dSel, lab("모임 구분"), tSel, lab("회원명"), mSel, ...scoreIn.flatMap((e, i) => [lab(`${i + 1}G`), e]), lab("비고"), noteIn, sumChip, add, edit);
@@ -749,12 +758,23 @@
     if (wKey != null && key >= wKey) return false;
     return true;
   }
+  /* 회비 입력의 시작월 기본값: 선택한 회원이 올해 납부한 마지막 달의 다음 달(납부가 없으면 올해 첫 부과 달, 12월까지 냈으면 12월).
+     회원이 바뀌거나 납부 기록이 바뀔 때만 다시 정하므로, 직접 고른 월은 그대로 유지돼요 */
+  const autoStartMonth = (members, year, tm) => {
+    const m = members.find((x) => x.memberId === FS.member); if (!m) return;
+    const paid = S.fees.filter((p) => p.memberId === m.memberId && p.year === year).map((p) => p.month), last = paid.length ? Math.max(...paid) : 0;
+    const key = `${m.memberId}|${year}|${last}|${paid.length}`; if (FS.autoKey === key) return; FS.autoKey = key;
+    let next = last + 1;
+    if (!last) { const prior = S.fees.filter((p) => p.memberId === m.memberId); next = tm; for (let k = 1; k <= 12; k++) if (isFeeTarget(m, year, k, prior)) { next = k; break; } }
+    FS.start = FS.end = Math.min(12, Math.max(1, next));
+  };
   function renderFees() {
     const cy = ynum(today()), inMode = inputMode(), year = inMode ? cy : (FS.year || cy), tm = mnum(today()); // 조회 화면은 연도를 바꿔 전년도 회비도 볼 수 있음
     const fYears = [...new Set([cy, ...S.fees.map((p) => p.year).filter((y) => y > 0 && y <= cy)])].sort((a, b) => b - a);
     const members = activeMembers().filter((m) => !m.feeExempt);
     const allPays = S.fees, pays = allPays.filter((p) => p.year === year);
     if (!members.some((m) => m.memberId === FS.member)) FS.member = meDef(members.map((m) => m.memberId)) || (members.length ? members[0].memberId : null);
+    if (inMode) autoStartMonth(members, year, tm);
     if (FS.start == null) FS.start = tm; if (FS.end == null) FS.end = tm; if (!FS.date) FS.date = today(); if (!FS.month) FS.month = tm;
     const months = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}월`]);
     let inputCard = null, queryCard = null;
@@ -1011,6 +1031,7 @@
     const upd = () => { const v = GS.scores.map((x) => +x || 0).filter((x) => x > 0); sumBar.textContent = ""; sumBar.append(h("span", {}, "합계 ", h("b", {}, v.length ? String(v.reduce((a, b) => a + b, 0)) : "—")), h("span", {}, "에버 ", h("b", {}, v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : "—"))); };
     scoreIn.forEach((e, i) => { e.oninput = () => { e.value = e.value.replace(/\D/g, "").slice(0, 3); GS.scores[i] = e.value; upd(); if (e.value.length === 3) (scoreIn[i + 1] || noteIn).focus(); }; });
     noteIn.oninput = () => GS.note = noteIn.value; upd();
+    enterRun(noteIn, () => { GS.note = noteIn.value; noteIn.blur(); saveIt(); }); // 세로(휴대폰): 비고에서 엔터 = 저장
     const del = pbtn("삭제", async () => {
       const g = games.find((x) => x.recordId === GS.editing); if (!g) return;
       if (!(await confirmBox("선택한 기록을 삭제하시겠습니까?"))) return;
@@ -1098,6 +1119,7 @@
     const year = ynum(today()), tm = mnum(today());
     const members = activeMembers().filter((m) => !m.feeExempt);
     if (!members.some((m) => m.memberId === FS.member)) FS.member = meDef(members.map((m) => m.memberId)) || (members.length ? members[0].memberId : null);
+    autoStartMonth(members, year, tm);
     if (FS.start == null) FS.start = tm; if (FS.end == null) FS.end = tm; if (!FS.date) FS.date = today();
     const m = members.find((x) => x.memberId === FS.member);
     const months = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}월`]);
