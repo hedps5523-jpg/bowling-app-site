@@ -36,7 +36,7 @@
     E.picks = Array.from({ length: E.teams }, (_, t) => Array.from({ length: E.size }, (_, i) => { const id = (E.picks[t] || [])[i]; if (!id || !byId.has(id) || used.has(id)) return 0; used.add(id); return id; }));
   }
   const chosen = () => E.picks.flat().filter(Boolean);
-  const complete = () => chosen().length === E.teams * E.size;
+  const ready = () => E.picks.length === E.teams && E.picks.every((t) => t.some(Boolean)); // 팀마다 1명 이상이면 진행(팀원 수를 다 못 채워도 됨)
 
   /* ---------- 계산 ---------- */
   const scoresOf = (id) => GAMES.map((g) => { const v = +((E.scores[id] || [])[g] || 0); return v > 0 ? v : null; });
@@ -88,15 +88,15 @@
   }
 
   function step1() {
-    const need = E.teams * E.size, bad = need > members.length;
+    const need = E.teams * E.size, short = need > members.length;
     frame([
       h("div", { class: "ye-pick" },
         h("label", {}, "팀 수", sel(range("팀"), E.teams, (v) => { E.teams = +v; E.orderSolo = []; persist(); draw(); }, "팀 수")),
         h("label", {}, "팀원 수", sel(range("명"), E.size, (v) => { E.size = +v; E.orderSolo = []; persist(); draw(); }, "팀원 수"))),
-      h("div", { class: "ye-sum" + (bad ? " bad" : "") }, `${E.teams}팀 × ${E.size}명 = ${need}명`, h("small", {}, bad ? `활동 회원(${members.length}명)보다 많아요. 팀 수나 팀원 수를 줄여 주세요.` : `활동 회원 ${members.length}명`)),
+      h("div", { class: "ye-sum" }, `${E.teams}팀 × ${E.size}명 = ${need}명`, h("small", {}, short ? `활동 회원은 ${members.length}명이에요. 일부 팀은 팀원 수를 다 채우지 않고 진행할 수 있어요.` : `활동 회원 ${members.length}명`)),
     ], [
       chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; persist(); draw(); }) : null,
-      h("span", { class: "g" }, btn("다음: 회원 선택", () => { fitPicks(); go(2); }, "p", bad)),
+      h("span", { class: "g" }, btn("다음: 회원 선택", () => { fitPicks(); go(2); }, "p")),
     ].filter(Boolean));
   }
 
@@ -105,14 +105,14 @@
     const used = new Set(chosen());
     const cards = E.picks.map((ids, k) => {
       const base = sum(ids.filter(Boolean).map((id) => byId.get(id).ever));
-      return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `에버합 ${base.toFixed(1)}` : "")),
+      return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `${ids.filter(Boolean).length}명 · 에버합 ${base.toFixed(1)}` : "")),
         ids.map((id, i) => sel([[0, "회원 선택"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])], id, (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); }, `${k + 1}팀 ${i + 1}번 회원`)));
     });
     const cols = narrow() ? 1 : Math.min(E.teams, window.innerWidth >= 1100 ? E.teams : Math.min(4, E.teams));
     frame(h("div", { class: "ye-grid", style: `--cols:${cols}` }, cards), [
       btn("이전", () => go(1)),
-      h("span", { class: "info" }, `선택 ${chosen().length} / ${E.teams * E.size}`),
-      h("span", { class: "g" }, btn(narrow() ? "대진표" : "대진표 만들기", () => { sortSolo(); go(3); }, "p", !complete())),
+      h("span", { class: "info" }, ready() ? `선택 ${chosen().length} / ${E.teams * E.size}` : "팀마다 1명 이상 골라 주세요"),
+      h("span", { class: "g" }, btn(narrow() ? "대진표" : "대진표 만들기", () => { sortSolo(); go(3); }, "p", !ready())),
     ]);
   }
 
@@ -153,25 +153,31 @@
         live.push((d) => { const r = get(d).rank; tr.className = r && r <= 3 ? "t" + r : ""; });
         return tr;
       });
-      body = h("table", {}, head(cols), h("tbody", {}, rows));
+      const tbody = h("tbody", {}, rows);
+      body = h("table", {}, head(cols), tbody);
+      // 점수 입력칸에서 벗어나면 에버 편차 순으로 다시 줄 세움(입력 중에는 줄이 움직이지 않음)
+      const byRow = new Map(order.map((p, i) => [p.id, rows[i]]));
+      tbody.addEventListener("focusout", () => setTimeout(() => {
+        if (!tbody.isConnected || (document.activeElement && tbody.contains(document.activeElement) && document.activeElement.tagName === "INPUT")) return;
+        sortSolo(); persist(); E.orderSolo.forEach((id) => { const tr = byRow.get(id); if (tr) tbody.append(tr); });
+      }, 250));
     } else {
-      const list = teams();
+      const list = teams(), tight = !nr && window.innerWidth < 1400; // 3열이 좁으면 글자·칸을 줄이고 에버는 이름 아래에
       const cards = list.map((t, k) => {
-        const lr = h("span", { class: "ye-lr" }); live.push((d) => (lr.textContent = `Last Rank : ${d[k].rank == null ? "-" : d[k].rank + "위"}`));
-        const cols = [["회원명", nr ? "23%" : "28%"], ...games, ["Total", nr ? "13%" : "12%"], ["Avg", nr ? "13%" : "12%"]];
-        const rows = t.ps.map((p, i) => h("tr", {}, nameCell(p.m), GAMES.map((g) => input(p.id, g)),
+        const lr = h("span", { class: "ye-lr" }); live.push((d) => (lr.textContent = `${tight ? "Rank" : "Last Rank"} : ${d[k].rank == null ? "-" : d[k].rank + "위"}`));
+        const cols = [["회원명", nr || tight ? "22%" : "28%"], ...games, ["Total", nr || tight ? "13%" : "12%"], ["Avg", nr || tight ? "13%" : "12%"]];
+        const rows = t.ps.map((p, i) => h("tr", {}, tight ? h("td", { class: "nm" }, p.m.name, h("small", {}, `(${p.m.ever.toFixed(1)})`)) : nameCell(p.m), GAMES.map((g) => input(p.id, g)),
           cell((d) => [d[k].ps[i].total == null ? "-" : String(d[k].ps[i].total), ""]), cell((d) => [f1(d[k].ps[i].avg), ""])));
-        const ta = h("tr", { class: "ta" }, h("td", { class: "nm" }, "T_Avg"), GAMES.map((g) => cell((d) => [d[k].game[g].avg == null ? "-" : d[k].game[g].avg.toFixed(nr ? 0 : 1), ""])),
+        const ta = h("tr", { class: "ta" }, h("td", { class: "nm" }, "T_Avg"), GAMES.map((g) => cell((d) => [d[k].game[g].avg == null ? "-" : d[k].game[g].avg.toFixed(nr || tight ? 0 : 1), ""])),
           cell((d) => [d[k].total == null ? "-" : String(d[k].total), ""]), cell((d) => [f1(d[k].avg), ""]));
-        const dv = h("tr", { class: "dv" }, h("td", { class: "nm" }, "에버 편차"), GAMES.map((g) => cell((d) => [signed(d[k].game[g].dev, nr ? 0 : 1), cls(d[k].game[g].dev)])),
-          cell((d) => [signed(d[k].dev, nr ? 0 : 1), cls(d[k].dev)]), h("td", {}));
+        const dv = h("tr", { class: "dv" }, h("td", { class: "nm" }, tight ? "편차" : "에버 편차"), GAMES.map((g) => cell((d) => [signed(d[k].game[g].dev, nr || tight ? 0 : 1), cls(d[k].game[g].dev)])),
+          cell((d) => [signed(d[k].dev, nr || tight ? 0 : 1), cls(d[k].dev)]), h("td", {}));
         const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
           cell((d) => [d[k].rank == null ? "-" : d[k].rank + "위", ""]), h("td", {}));
         return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`, h("small", {}, `에버합 ${t.base.toFixed(1)}`)), lr),
           h("table", {}, head(cols), h("tbody", {}, rows, ta, dv, rk)));
       });
-      const cols = nr ? 1 : E.teams >= 5 && window.innerWidth >= 1400 ? 3 : 2;
-      body = h("div", { class: "ye-grid", style: `--cols:${cols}` }, cards);
+      body = h("div", { class: "ye-grid" + (tight ? " tight" : ""), style: `--cols:${nr ? 1 : 3}` }, cards); // 가로: 1~3팀 첫 행, 4~6팀 둘째 행
     }
     frame(body, [
       btn(nr ? "이전" : "이전: 회원 변경", () => go(2)),
@@ -220,7 +226,7 @@
   function draw() {
     const sc = root.querySelector(".ye-bd"), keep = sc ? [E.step, sc.scrollTop] : null;
     if (E.step > 1) fitPicks();
-    if (E.step === 3 && !complete()) E.step = 2;
+    if (E.step === 3 && !ready()) E.step = 2;
     (E.step === 3 ? step3 : E.step === 2 ? step2 : step1)();
     if (keep && keep[0] === E.step) root.querySelector(".ye-bd").scrollTop = keep[1];
   }
@@ -229,7 +235,9 @@
   const shapeNow = () => `${narrow()}|${window.innerWidth >= 1100}|${window.innerWidth >= 1400}`;
   window.addEventListener("resize", () => { if (!members.length || shapeNow() === shape) return; shape = shapeNow(); draw(); });
 
-  window.__albumData.then(() => {
+  // 로그인 직후 서버 시각 차이 등으로 한 번 실패하면 잠시 뒤 다시 불러와요
+  const retry = (p) => p.catch((e) => new Promise((r) => setTimeout(r, 2500)).then(() => { if (typeof albumBoxBoot !== "function") throw e; return albumBoxBoot(); }));
+  retry(window.__albumData).then(() => {
     loadMembers(); shape = shapeNow();
     if (E.step > 1) fitPicks();
     draw();
