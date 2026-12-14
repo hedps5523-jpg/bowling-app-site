@@ -103,13 +103,18 @@
   function step2() {
     fitPicks();
     const used = new Set(chosen());
+    const nr = narrow();
     const cards = E.picks.map((ids, k) => {
       const base = sum(ids.filter(Boolean).map((id) => byId.get(id).ever));
+      const pick = (id, i) => sel([[0, "회원 선택"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])], id, (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); }, `${k + 1}팀 ${i + 1}번 회원`);
+      // 휴대폰 세로: 팀을 한 행(1팀~n팀)에 세로 줄로, 칸에는 이름·에버를 두 줄로 보이고 누르면 목록이 열림
+      if (nr) return h("div", { class: "ye-card" }, h("div", { class: "ye-th" }, h("b", {}, `${k + 1}팀`), h("small", {}, `${ids.filter(Boolean).length}명`), h("small", {}, base ? base.toFixed(1) : "-")),
+        ids.map((id, i) => { const m = id ? byId.get(id) : null; return h("div", { class: "ye-mc" + (m ? "" : " e") }, h("span", {}, m ? m.name : "선택"), h("small", {}, m ? m.ever.toFixed(1) : "▾"), pick(id, i)); }));
       return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `${ids.filter(Boolean).length}명 · 에버합 ${base.toFixed(1)}` : "")),
-        ids.map((id, i) => sel([[0, "회원 선택"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])], id, (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); }, `${k + 1}팀 ${i + 1}번 회원`)));
+        ids.map(pick));
     });
-    const cols = narrow() ? 1 : Math.min(E.teams, window.innerWidth >= 1100 ? E.teams : Math.min(4, E.teams));
-    frame(h("div", { class: "ye-grid", style: `--cols:${cols}` }, cards), [
+    const cols = nr ? E.teams : Math.min(E.teams, window.innerWidth >= 1100 ? E.teams : Math.min(4, E.teams));
+    frame(h("div", { class: "ye-grid" + (nr ? " ye-row" : ""), style: `--cols:${cols}` }, cards), [
       btn("이전", () => go(1)),
       h("span", { class: "info" }, ready() ? `선택 ${chosen().length} / ${E.teams * E.size}` : "팀마다 1명 이상 골라 주세요"),
       h("span", { class: "g" }, btn("Reset", () => { if (!confirm("팀별 회원 선택을 모두 지울까요?")) return; E.picks = []; E.orderSolo = []; fitPicks(); persist(); draw(); }, "rs", !chosen().length),

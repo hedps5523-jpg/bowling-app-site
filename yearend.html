@@ -91,6 +91,15 @@ body .wrap{max-width:none;padding:0;margin:0}
 .ye-link{display:block;border:0;background:none;color:#2563c9;font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
 .ye textarea.ye-memo{box-sizing:border-box;width:100%;min-height:74px;border:1px solid #cbd5e3;border-radius:8px;padding:8px;font:inherit;font-size:14px;color:#1c2c4a;resize:vertical}
 .ye.narrow .ye-st span{padding:3px 7px}
+/* 휴대폰 세로 2단계: 1팀~n팀을 한 행에, 회원 칸은 세로로 */
+.ye-grid.ye-row{gap:3px}
+.ye-row .ye-card{border-radius:8px;text-align:center}
+.ye-row .ye-th{display:flex;flex-direction:column;background:#eef3fa;padding:4px 0;line-height:1.25}
+.ye-row .ye-th b{font-size:13px}.ye-row .ye-th small{font-size:10px;color:#53647d}
+.ye-mc{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;height:46px;margin:3px;border:1px solid #cbd5e3;border-radius:7px;overflow:hidden;line-height:1.2}
+.ye-mc span{font-size:12px;font-weight:700;white-space:nowrap}.ye-mc small{font-size:10px;color:#53647d}
+.ye-mc.e{border-style:dashed}.ye-mc.e span{color:#9aa8b9;font-weight:400}
+.ye .ye-mc select{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;font-size:16px}
 .ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
 /* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
 .ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
@@ -116,6 +125,6 @@ body .wrap{max-width:none;padding:0;margin:0}
 <script src="/exit.js?v=20261214a"></script>
 <script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
 <script src="/club.js?v=20261128a"></script>
-<script src="/yearend.js?v=20261215b"></script>
+<script src="/yearend.js?v=20261215c"></script>
 </body>
 </html>
