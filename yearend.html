@@ -57,6 +57,40 @@ body .wrap{max-width:none;padding:0;margin:0}
 .ye .up{color:#0f8a45;font-weight:700}.ye .dn{color:#c83237;font-weight:700}
 .ye-grid.tight{gap:6px}.ye-grid.tight .ye-ch{padding:4px 6px;font-size:13px}.ye-grid.tight .ye-ch small{font-size:11px;margin-left:4px}.ye-grid.tight .ye-lr{padding:0 5px;font-size:11px}
 .ye .ye-grid.tight table{font-size:12px}.ye .ye-grid.tight th{padding:5px 0;font-size:11px}.ye .ye-grid.tight td{padding:2px 0}.ye .ye-grid.tight td.nm{padding-left:3px}.ye .ye-grid.tight td.nm small{font-size:10px}.ye .ye-grid.tight td input{padding:5px 0;border-radius:4px;font-size:12px}
+.ye button.b.rs{border-color:#c83237;color:#c83237}
+/* 3단계 한 화면 맞춤: 줄 높이 --rh, 글자 --fs 는 yearend.js fitRows 가 화면 높이에 맞춰 정해요 */
+.ye.fit .ye-tb{padding:5px 12px}.ye.fit .ye-tb b{font-size:15px}.ye.fit .ye-tb .x{padding:2px 12px}
+.ye.fit .ye-st{padding:4px 10px}.ye.fit .ye-st span{padding:2px 10px;font-size:12px}
+.ye.fit .ye-bd{padding:5px 6px}.ye.fit .ye-grid{gap:5px}
+.ye.fit .ye-ft{padding:5px 10px calc(5px + env(safe-area-inset-bottom))}.ye.fit .ye-ft button.b{padding:6px 12px}
+.ye.fit .ye-ch{padding:2px 7px;font-size:var(--fs)}.ye.fit .ye-ch small{font-size:11px}.ye.fit .ye-lr{font-size:11px;padding:0 6px;border-width:1px}
+.ye.fit table,.ye.fit .ye-grid.tight table{font-size:var(--fs)}
+.ye.fit th,.ye.fit .ye-grid.tight th{padding:2px 0;font-size:11px}
+.ye.fit td,.ye.fit .ye-grid.tight td{height:var(--rh);padding:0;line-height:1.1}
+.ye.fit tr.dv td{font-size:var(--fs)}
+.ye.fit td input,.ye.fit .ye-grid.tight td input{display:block;height:calc(var(--rh) - 2px);padding:0;font-size:var(--fs)}
+.ye.fit td.nm small,.ye.fit .ye-grid.tight td.nm small{font-size:10px;line-height:1}
+.ye.cramped td.nm small{display:none}
+.ye-tabs{display:flex;gap:4px;margin-bottom:5px}
+.ye-tabs button{flex:1;border:1px solid #cbd5e3;background:#fff;color:#1c2c4a;border-radius:8px;padding:6px 0;font:inherit;font-size:13px;font-weight:700}
+.ye-tabs button.on{background:#1c2c4a;border-color:#1c2c4a;color:#fff}
+.ye [hidden]{display:none!important}
+/* 4단계 결과 */
+.ye-sec{min-width:0}
+.ye-sh{display:flex;justify-content:space-between;align-items:baseline;margin:8px 0 5px}.ye-sh b{font-size:15px}.ye-sh small{font-size:12px;color:#6b7b93}
+.ye-sec>.ye-sh:first-child{margin-top:0}
+.ye-res td{height:40px}
+.ye-res td.nm small{font-size:11px;color:#7a8aa0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ye input.money,.ye input.txt{box-sizing:border-box;width:100%;margin:0;border:1px solid #cbd5e3;border-radius:7px;padding:7px 8px;font:inherit;font-size:14px;color:#1c2c4a;background:#fff;min-width:0}
+.ye input.money{text-align:right}.ye td input.money{width:calc(100% - 8px)}
+.ye-aw{border:1px solid #d5dee9;border-radius:10px;padding:6px 8px;margin-bottom:6px}
+.ye-aw .n{display:flex;gap:6px;align-items:center;margin-bottom:4px;font-size:14px}
+.ye-aw .f{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr);gap:5px}
+.ye-aw select{width:100%;min-width:0;padding:6px 4px;font-size:13px}
+.ye-del{border:0;background:none;color:#c83237;font-size:16px;cursor:pointer;padding:0 6px}
+.ye-link{display:block;border:0;background:none;color:#2563c9;font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
+.ye textarea.ye-memo{box-sizing:border-box;width:100%;min-height:74px;border:1px solid #cbd5e3;border-radius:8px;padding:8px;font:inherit;font-size:14px;color:#1c2c4a;resize:vertical}
+.ye.narrow .ye-st span{padding:3px 7px}
 .ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
 /* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
 .ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
@@ -82,6 +116,6 @@ body .wrap{max-width:none;padding:0;margin:0}
 <script src="/exit.js?v=20261214a"></script>
 <script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
 <script src="/club.js?v=20261128a"></script>
-<script src="/yearend.js?v=20261215a"></script>
+<script src="/yearend.js?v=20261215b"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
   const root = document.getElementById("ye");
   const KEY = "yearendEvent";
   const MIN = 2, MAX = 6, GAMES = [0, 1, 2, 3];
-  const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [] });
+  const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: { team: [], solo: [], awards: null, memo: "" } });
   let E = blank();
   try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.picks) E = Object.assign(blank(), v); } catch {}
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} };
@@ -76,7 +76,7 @@
   const range = (unit) => Array.from({ length: MAX - MIN + 1 }, (_, i) => [MIN + i, `${MIN + i}${unit}`]);
 
   function frame(body, foot) {
-    const names = narrow() ? ["1 팀", "2 회원", "3 점수 입력"] : ["1 팀 구성", "2 회원 선택", "3 대진표·점수 입력"];
+    const names = narrow() ? ["1 팀", "2 회원", "3 점수", "4 결과"] : ["1 팀 구성", "2 회원 선택", "3 대진표·점수 입력", "4 결과"];
     const st = h("div", { class: "ye-st" }, names.map((t, i) => h("span", { class: E.step === i + 1 ? "on" : "" }, t)));
     if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
@@ -112,7 +112,8 @@
     frame(h("div", { class: "ye-grid", style: `--cols:${cols}` }, cards), [
       btn("이전", () => go(1)),
       h("span", { class: "info" }, ready() ? `선택 ${chosen().length} / ${E.teams * E.size}` : "팀마다 1명 이상 골라 주세요"),
-      h("span", { class: "g" }, btn(narrow() ? "대진표" : "대진표 만들기", () => { sortSolo(); go(3); }, "p", !ready())),
+      h("span", { class: "g" }, btn("Reset", () => { if (!confirm("팀별 회원 선택을 모두 지울까요?")) return; E.picks = []; E.orderSolo = []; fitPicks(); persist(); draw(); }, "rs", !chosen().length),
+        btn(narrow() ? "대진표" : "대진표 만들기", () => { sortSolo(); go(3); }, "p", !ready())),
     ]);
   }
 
@@ -165,25 +166,154 @@
       const list = teams(), tight = !nr && window.innerWidth < 1400; // 3열이 좁으면 글자·칸을 줄이고 에버는 이름 아래에
       const cards = list.map((t, k) => {
         const lr = h("span", { class: "ye-lr" }); live.push((d) => (lr.textContent = `${tight ? "Rank" : "Last Rank"} : ${d[k].rank == null ? "-" : d[k].rank + "위"}`));
-        const cols = [["회원명", nr || tight ? "22%" : "28%"], ...games, ["Total", nr || tight ? "13%" : "12%"], ["Avg", nr || tight ? "13%" : "12%"]];
+        const cols = [["회원명", tight ? "20%" : nr ? "22%" : "28%"], ...games, ["Total", tight ? "15%" : nr ? "13%" : "12%"], ["Avg", nr || tight ? "13%" : "12%"]];
         const rows = t.ps.map((p, i) => h("tr", {}, tight ? h("td", { class: "nm" }, p.m.name, h("small", {}, `(${p.m.ever.toFixed(1)})`)) : nameCell(p.m), GAMES.map((g) => input(p.id, g)),
           cell((d) => [d[k].ps[i].total == null ? "-" : String(d[k].ps[i].total), ""]), cell((d) => [f1(d[k].ps[i].avg), ""])));
         const ta = h("tr", { class: "ta" }, h("td", { class: "nm" }, "T_Avg"), GAMES.map((g) => cell((d) => [d[k].game[g].avg == null ? "-" : d[k].game[g].avg.toFixed(nr || tight ? 0 : 1), ""])),
-          cell((d) => [d[k].total == null ? "-" : String(d[k].total), ""]), cell((d) => [f1(d[k].avg), ""]));
+          cell((d) => [d[k].total == null ? "-" : String(d[k].total), ""]), cell((d) => [tight && d[k].avg != null ? d[k].avg.toFixed(0) : f1(d[k].avg), ""]));
         const dv = h("tr", { class: "dv" }, h("td", { class: "nm" }, tight ? "편차" : "에버 편차"), GAMES.map((g) => cell((d) => [signed(d[k].game[g].dev, nr || tight ? 0 : 1), cls(d[k].game[g].dev)])),
           cell((d) => [signed(d[k].dev, nr || tight ? 0 : 1), cls(d[k].dev)]), h("td", {}));
-        const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
+        const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, tight || nr ? "순위" : "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
           cell((d) => [d[k].rank == null ? "-" : d[k].rank + "위", ""]), h("td", {}));
         return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`, h("small", {}, `에버합 ${t.base.toFixed(1)}`)), lr),
           h("table", {}, head(cols), h("tbody", {}, rows, ta, dv, rk)));
       });
-      body = h("div", { class: "ye-grid" + (tight ? " tight" : ""), style: `--cols:${nr ? 1 : 3}` }, cards); // 가로: 1~3팀 첫 행, 4~6팀 둘째 행
+      if (nr) { // 휴대폰 세로: 팀 탭(1팀~6팀)으로 한 팀씩, 옆으로 밀어도 넘어감
+        E.tab = Math.min(Math.max(0, E.tab | 0), cards.length - 1);
+        const show = (i) => { E.tab = (i + cards.length) % cards.length; persist(); cards.forEach((c, k) => (c.hidden = k !== E.tab)); [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === E.tab)); fitRows(); };
+        const tabs = h("div", { class: "ye-tabs" }, cards.map((_, i) => h("button", { type: "button", class: i === E.tab ? "on" : "", onclick: () => show(i) }, `${i + 1}팀`)));
+        cards.forEach((c, k) => (c.hidden = k !== E.tab));
+        const area = h("div", {}, tabs, cards);
+        let x0 = null, y0 = 0;
+        area.addEventListener("touchstart", (e) => { if (e.target.tagName !== "INPUT") { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
+        area.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) show(E.tab + (dx < 0 ? 1 : -1)); }, { passive: true });
+        body = area;
+      } else body = h("div", { class: "ye-grid" + (tight ? " tight" : ""), style: "--cols:3" }, cards); // 가로: 1~3팀 첫 행, 4~6팀 둘째 행
     }
     frame(body, [
       btn(nr ? "이전" : "이전: 회원 변경", () => go(2)),
-      h("span", { class: "g" }, btn(nr ? "이미지 저장" : "결과 이미지 저장", saveImage), btn("저장", () => { sortSolo(); persist(); draw(); toast("이 기기에 저장했어요."); }, "p")),
+      h("span", { class: "g" }, btn(nr ? "이미지" : "결과 이미지 저장", saveImage), btn("저장", () => { sortSolo(); persist(); draw(); toast("이 기기에 저장했어요."); }), btn(nr ? "결과" : "다음: 결과", () => { sortSolo(); go(4); }, "p")),
     ]);
     update();
+    fitRows();
+  }
+
+  /* 3단계를 한 화면에: 기기 화면 높이에 맞춰 줄 높이·글자를 줄임(읽을 수 있는 최소 높이까지, 그래도 넘치면 밀어서 봄) */
+  function fitRows() {
+    const wrap = root.querySelector(".ye"), bd = root.querySelector(".ye-bd");
+    if (!wrap || !bd || E.step !== 3) return;
+    wrap.classList.add("fit");
+    for (let rh = 34; rh >= 16; rh--) {
+      wrap.style.setProperty("--rh", rh + "px"); wrap.style.setProperty("--fs", Math.min(14, Math.max(10, Math.round(rh * 0.6))) + "px");
+      wrap.classList.toggle("cramped", rh < 27);
+      if (bd.scrollHeight <= bd.clientHeight + 1) break;
+    }
+  }
+
+  /* ---------- 4단계 결과: 순위(자동) · 시상금 · 기타 수상 · 기타 내용 ---------- */
+  const AWARDS = [["hg", "하이게임"], ["hs", "하이시리즈"], ["luck", "행운상"], ["last", "꼴찌상"]];
+  const won = (v) => Number(v || 0).toLocaleString("ko-KR");
+  const bySort = (a, b) => (a.rank || 999) - (b.rank || 999) || (b.total || 0) - (a.total || 0);
+  function result() {
+    const r = (E.result = E.result || {}); // 같은 객체를 계속 씀(입력칸이 붙잡고 있는 값이 사라지지 않게)
+    r.team = r.team || []; r.solo = r.solo || []; r.memo = r.memo || "";
+    if (!r.awards) r.awards = AWARDS.map(([key, name]) => ({ key, name, who: 0, note: "", prize: 0 }));
+    return r;
+  }
+  function autoAward(key, players) { // 하이게임·하이시리즈는 점수에서 자동으로
+    let best = null;
+    players.forEach((p) => { const v = key === "hg" ? Math.max(0, ...p.sc.map((x) => x || 0)) : key === "hs" ? p.total || 0 : 0; if (v > 0 && (!best || v > best.v)) best = { id: p.id, v }; });
+    return best;
+  }
+  function report() {
+    const r = result(), players = solo().sort(bySort), team = teams().sort(bySort);
+    const awards = r.awards.map((a) => { const au = autoAward(a.key, players), id = a.who || (au ? au.id : 0); return { a, au, id, name: id && byId.has(id) ? byId.get(id).name : "", note: a.note || (au && id === au.id ? String(au.v) : "") }; });
+    const total = team.reduce((x, _, i) => x + (r.team[i] || 0), 0) + players.reduce((x, _, i) => x + (r.solo[i] || 0), 0) + r.awards.reduce((x, a) => x + (a.prize || 0), 0);
+    return { r, players, team, awards, total };
+  }
+  const teamNames = (t) => t.ps.map((p) => p.m.name).join("·");
+
+  let showAllSolo = false;
+  function step4() {
+    const nr = narrow(), d = report(), r = d.r;
+    const totalEl = h("span", { class: "info" });
+    const updTotal = () => (totalEl.textContent = `시상금 합계 ${won(report().total)}원`);
+    const money = (value, set) => {
+      const e = h("input", { class: "money", inputmode: "numeric", value: value ? won(value) : "", placeholder: "0", "aria-label": "시상금" });
+      e.oninput = () => { const n = +e.value.replace(/\D/g, "").slice(0, 9) || 0; e.value = n ? won(n) : ""; set(n); persist(); updTotal(); };
+      return e;
+    };
+    const rankText = (x) => (x.rank == null ? "-" : x.rank + "위");
+    const sec = (title, right, ...kids) => h("section", { class: "ye-sec" }, h("div", { class: "ye-sh" }, h("b", {}, title), h("small", {}, right)), ...kids);
+    const tbl = (widths, rows) => h("div", { class: "ye-card" }, h("table", {}, h("colgroup", {}, widths.map((w) => h("col", w ? { style: `width:${w}` } : {}))), h("tbody", {}, rows)));
+    const teamSec = sec("팀전 순위", "시상금", tbl(["15%", "", "34%"], d.team.map((t, i) => h("tr", {}, h("td", {}, rankText(t)), h("td", { class: "nm" }, `${t.k + 1}팀`, h("small", {}, teamNames(t))), h("td", {}, money(r.team[i], (n) => (r.team[i] = n)))))));
+    const shown = showAllSolo ? d.players : d.players.slice(0, 5);
+    const soloSec = sec("개인전 순위", "시상금", tbl(["15%", "", "34%"], shown.map((p, i) => h("tr", {}, h("td", {}, rankText(p)), h("td", { class: "nm" }, p.m.name, h("small", {}, p.total == null ? "-" : `${p.total}점 · ${signed(p.dev)}`)), h("td", {}, money(r.solo[i], (n) => (r.solo[i] = n)))))),
+      d.players.length > 5 ? h("button", { type: "button", class: "ye-link", onclick: () => { showAllSolo = !showAllSolo; draw(); } }, showAllSolo ? "접기" : `+ 순위 더 보기 (${d.players.length - 5}명)`) : null);
+    const awardRows = d.awards.map(({ a, au }, i) => {
+      const custom = !AWARDS.some(([k]) => k === a.key);
+      const nameEl = custom ? h("input", { class: "txt", placeholder: "수상 이름", value: a.name, maxlength: "20" }) : h("b", {}, a.name);
+      if (custom) nameEl.oninput = () => { a.name = nameEl.value; persist(); };
+      const who = sel([[0, au && byId.has(au.id) ? `자동: ${byId.get(au.id).name}` : "회원 선택"], ...members.map((m) => [m.id, m.name])], a.who, (v) => { a.who = +v; persist(); draw(); }, `${a.name || "수상"} 회원`);
+      const note = h("input", { class: "txt", placeholder: au && !a.who ? String(au.v) : "내용", value: a.note, maxlength: "30" }); note.oninput = () => { a.note = note.value; persist(); };
+      return h("div", { class: "ye-aw" }, h("div", { class: "n" }, nameEl, custom ? h("button", { type: "button", class: "ye-del", "aria-label": "수상 항목 삭제", onclick: () => { r.awards.splice(i, 1); persist(); draw(); } }, "✕") : null),
+        h("div", { class: "f" }, who, note, money(a.prize, (n) => (a.prize = n))));
+    });
+    const memo = h("textarea", { class: "ye-memo", placeholder: "협찬, 공지, 총평 등 자유 입력", maxlength: "500" }); memo.value = r.memo; memo.oninput = () => { r.memo = memo.value; persist(); };
+    const etcSec = sec("기타 수상", "회원 · 내용 · 시상금", ...awardRows,
+      h("button", { type: "button", class: "ye-link", onclick: () => { r.awards.push({ key: "c" + Date.now(), name: "", who: 0, note: "", prize: 0 }); persist(); draw(); } }, "+ 수상 항목 추가"),
+      h("div", { class: "ye-sh" }, h("b", {}, "기타 내용")), memo);
+    updTotal();
+    frame(h("div", { class: "ye-grid ye-res", style: `--cols:${nr ? 1 : window.innerWidth >= 1000 ? 3 : 2}` }, teamSec, soloSec, etcSec), [
+      btn("이전", () => go(3)), totalEl,
+      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "보고 JPG" : "결산 보고 JPG 만들기", saveReport, "p")),
+    ]);
+  }
+
+  /* ---------- 결산 보고 JPG (세로 한 장) ---------- */
+  function paintReport(x, W) {
+    const d = report(), PAD = 40, IN = W - PAD * 2, now = new Date(), day = "일월화수목금토"[now.getDay()];
+    let y = 0;
+    const rect = (px, py, w, hh, c) => { x.fillStyle = c; x.fillRect(px, py, w, hh); };
+    const text = (t, px, py, size, color, align = "center", bold = false, max) => { x.font = `${bold ? "bold " : ""}${size}px sans-serif`; x.fillStyle = color; x.textAlign = align; x.textBaseline = "middle"; x.fillText(String(t), px, py, max); };
+    rect(0, 0, W, 210, "#1c2c4a");
+    text(S.programTitle || "볼링 클럽", W / 2, 52, 28, "#c9d6ea");
+    text(`${now.getFullYear()}년 연말결산 보고`, W / 2, 112, 54, "#fff", "center", true, IN);
+    text(`${todayStr().replace(/-/g, ".")} (${day}) · 참가 ${d.players.length}명 · ${d.team.length}팀`, W / 2, 170, 28, "#c9d6ea");
+    y = 240;
+    const title = (t) => { rect(PAD, y, 9, 36, "#c99a35"); text(t, PAD + 24, y + 19, 32, "#1c2c4a", "left", true); y += 56; };
+    const table = (cols, rows) => {
+      const sum2 = cols.reduce((a, c) => a + c[1], 0), k = IN / sum2;
+      const line = (vals, fill, color, bold) => { if (fill) rect(PAD, y, IN, 50, fill); let cx = PAD; vals.forEach((v, i) => { const w = cols[i][1] * k; text(v, cx + w / 2, y + 26, 25, color, "center", bold, w - 14); cx += w; }); rect(PAD, y + 49, IN, 1, "#e3e9f1"); y += 50; };
+      line(cols.map((c) => c[0]), "#1c2c4a", "#fff", true);
+      rows.forEach((r2) => line(r2.v, r2.fill, "#1c2c4a", false));
+      y += 30;
+    };
+    const medal = (rank) => (rank && rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][rank - 1] : null);
+    const money = (v) => (v ? won(v) : "-"), rk = (v) => (v == null ? "-" : v);
+    title("팀전 순위");
+    table([["순위", 90], ["팀 (팀원)", 560], ["에버 편차", 180], ["시상금", 170]], d.team.map((t, i) => ({ fill: medal(t.rank), v: [rk(t.rank), `${t.k + 1}팀  ${teamNames(t)}`, signed(t.dev), money(d.r.team[i])] })));
+    title("개인전 순위");
+    table([["순위", 90], ["회원명", 260], ["팀", 100], ["Total", 160], ["에버 편차", 200], ["시상금", 190]], d.players.map((p, i) => ({ fill: medal(p.rank), v: [rk(p.rank), p.m.name, `${p.team + 1}팀`, p.total ?? "-", signed(p.dev), money(d.r.solo[i])] })));
+    const aw = d.awards.filter((w) => w.name || w.note || w.a.prize);
+    if (aw.length) { title("기타 수상"); table([["수상", 280], ["회원 / 내용", 530], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "수상", [w.name, w.note].filter(Boolean).join(" ") || "-", money(w.a.prize)] }))); }
+    rect(PAD, y, IN, 66, "#fff7df"); text("시상금 합계", PAD + 24, y + 34, 32, "#1c2c4a", "left", true); text(`${won(d.total)}원`, W - PAD - 24, y + 34, 32, "#1c2c4a", "right", true); y += 96;
+    if (d.r.memo.trim()) {
+      title("기타 내용"); x.font = "26px sans-serif";
+      const lines = [];
+      d.r.memo.trim().split("\n").forEach((p) => { let cur = ""; for (const ch of p) { if (x.measureText(cur + ch).width > IN - 40) { lines.push(cur); cur = ch; } else cur += ch; } lines.push(cur); });
+      const hh = lines.length * 40 + 30; x.strokeStyle = "#dbe2ec"; x.lineWidth = 2; x.strokeRect(PAD, y, IN, hh);
+      lines.forEach((l, i) => text(l, PAD + 20, y + 35 + i * 40, 26, "#1c2c4a", "left")); y += hh + 30;
+    }
+    text("Bowling APP · 연말결산 이벤트", W / 2, y + 16, 22, "#9aa8b9"); y += 56;
+    return Math.max(y, Math.round(W * 1.414)); // 세로 한 장(최소 A4 비율)
+  }
+  function saveReport() {
+    persist();
+    const W = 1080, c = document.createElement("canvas"); c.width = W; c.height = 8000;
+    const H = paintReport(c.getContext("2d"), W);
+    c.height = H; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); paintReport(x, W);
+    c.toBlob((blob) => { if (!blob) return toast("이미지를 만들지 못했어요."); const a = h("a", { href: URL.createObjectURL(blob), download: `연말결산_보고_${todayStr()}.jpg` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("결산 보고 JPG를 저장했어요."); }, "image/jpeg", 0.92);
   }
 
   /* ---------- 결과 이미지(PNG) ---------- */
@@ -226,14 +356,17 @@
   function draw() {
     const sc = root.querySelector(".ye-bd"), keep = sc ? [E.step, sc.scrollTop] : null;
     if (E.step > 1) fitPicks();
-    if (E.step === 3 && !ready()) E.step = 2;
-    (E.step === 3 ? step3 : E.step === 2 ? step2 : step1)();
+    if (E.step >= 3 && !ready()) E.step = 2;
+    (E.step === 4 ? step4 : E.step === 3 ? step3 : E.step === 2 ? step2 : step1)();
     if (keep && keep[0] === E.step) root.querySelector(".ye-bd").scrollTop = keep[1];
   }
 
   let shape = "";
-  const shapeNow = () => `${narrow()}|${window.innerWidth >= 1100}|${window.innerWidth >= 1400}`;
-  window.addEventListener("resize", () => { if (!members.length || shapeNow() === shape) return; shape = shapeNow(); draw(); });
+  const shapeNow = () => `${narrow()}|${window.innerWidth >= 1000}|${window.innerWidth >= 1100}|${window.innerWidth >= 1400}`;
+  window.addEventListener("resize", () => {
+    if (!members.length || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return; // 자판이 올라와 화면이 줄어든 때는 다시 그리지 않음(입력 유지)
+    if (shapeNow() === shape) return fitRows(); shape = shapeNow(); draw();
+  });
 
   // 로그인 직후 서버 시각 차이 등으로 한 번 실패하면 잠시 뒤 다시 불러와요
   const retry = (p) => p.catch((e) => new Promise((r) => setTimeout(r, 2500)).then(() => { if (typeof albumBoxBoot !== "function") throw e; return albumBoxBoot(); }));
