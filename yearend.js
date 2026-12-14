@@ -128,18 +128,23 @@
     const live = []; // 점수를 바꿀 때 계산 칸만 다시 채움(입력 칸은 그대로 → 커서 유지)
     const update = () => { const data = E.mode === "solo" ? new Map(solo().map((p) => [p.id, p])) : teams(); live.forEach((fn) => fn(data)); };
     const inputs = [];
+    let showTeam = null; // 휴대폰 세로 팀전: 다음 칸이 다른 팀이면 그 팀 탭을 열어요
+    const seq = () => inputs.map((x) => ({ x, t: E.picks.findIndex((p) => p.includes(x.ye.id)) })).map((o) => ({ ...o, m: E.picks[o.t].indexOf(o.x.ye.id) }))
+      .sort((a, b) => a.t - b.t || a.x.ye.g - b.x.ye.g || a.m - b.m); // 팀 → 게임 → 팀원 순(세로 방향)
+    const nextOf = (e) => { const l = seq(), i = l.findIndex((o) => o.x === e); return i >= 0 ? l[i + 1] : null; };
+    const goNext = (e) => { const n = nextOf(e); if (!n) return false; if (showTeam && n.x.closest(".ye-card[hidden]")) showTeam(n.t); n.x.focus(); return true; };
     const input = (id, g) => {
       const e = h("input", { inputmode: "numeric", maxlength: "3", "aria-label": `${byId.get(id).name} ${g + 1}게임`, value: (E.scores[id] || [])[g] || "" });
       e.oninput = () => {
         let v = e.value.replace(/\D/g, "").slice(0, 3);
         if (v.length === 3 && +v > 300) { toast("점수는 1~300점까지만 입력할 수 있어요."); v = v.slice(0, 2); }
         e.value = v; (E.scores[id] = E.scores[id] || ["", "", "", ""])[g] = v; persist(); update();
-        if (v.length === 3) { const n = inputs[inputs.indexOf(e) + 1]; if (n) n.focus(); }
+        if (v.length === 3) goNext(e);
       };
       e.onfocus = () => { try { e.select(); } catch {} };
-      e.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); const n = inputs[inputs.indexOf(e) + 1]; if (n) n.focus(); else e.blur(); } };
+      e.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (!goNext(e)) e.blur(); } };
       e.setAttribute("enterkeyhint", "next");
-      inputs.push(e); return h("td", {}, e);
+      e.ye = { id, g }; inputs.push(e); return h("td", {}, e);
     };
     const cell = (fn, extra = "") => { const td = h("td", {}); live.push((d) => { const [t, c] = fn(d); td.textContent = t; td.className = [extra, c].filter(Boolean).join(" "); }); return td; };
     const nameCell = (m) => h("td", { class: "nm" }, nr ? [m.name, h("small", {}, `(${m.ever.toFixed(1)})`)] : label(m));
@@ -189,6 +194,7 @@
         const show = (i) => { E.tab = (i + cards.length) % cards.length; persist(); cards.forEach((c, k) => (c.hidden = k !== E.tab)); [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === E.tab)); fitRows(); };
         const tabs = h("div", { class: "ye-tabs" }, cards.map((_, i) => h("button", { type: "button", class: i === E.tab ? "on" : "", onclick: () => show(i) }, `${i + 1}팀`)));
         cards.forEach((c, k) => (c.hidden = k !== E.tab));
+        showTeam = show;
         const area = h("div", {}, tabs, cards);
         let x0 = null, y0 = 0;
         area.addEventListener("touchstart", (e) => { if (e.target.tagName !== "INPUT") { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
@@ -353,11 +359,28 @@
       y += 28;
     };
     const medal = (rank) => (rank && rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][rank - 1] : null);
-    const mn = (v) => (v ? won(v) : "-"), rk = (v) => (v == null ? "-" : v), gd = (p) => (p && p.goods) || "-", am = (p) => mn(p && p.amt);
-    title("팀전 시상", `${won(d.teamPrize)}원`);
-    table([["순위", 80], ["팀 (팀원)", 500], ["에버 편차", 160], ["상품", 150], ["시상금", 160]], d.team.map((t, i) => ({ fill: medal(t.rank), v: [rk(t.rank), `${t.k + 1}팀  ${teamNames(t)}`, signed(t.dev), gd(r.team[i]), am(r.team[i])] })));
-    title("개인전 시상", `${won(d.soloPrize)}원`);
-    table([["순위", 80], ["회원명", 220], ["팀", 90], ["Total", 140], ["에버 편차", 180], ["상품", 180], ["시상금", 160]], d.players.map((p, i) => ({ fill: medal(p.rank), v: [rk(p.rank), p.m.name, `${p.team + 1}팀`, p.total ?? "-", signed(p.dev), gd(r.solo[i]), am(r.solo[i])] })));
+    const mn = (v) => (v ? won(v) : "-"), rk = (v) => (v == null ? "-" : v), am = (p) => mn(p && p.amt);
+    // 팀전(왼쪽)·개인전(오른쪽) 시상을 2열로
+    const GAP = 24, CW = (IN - GAP) / 2, top = y;
+    const column = (px, name, total, cols, rows) => {
+      let cy = top;
+      rect(px, cy, 8, 34, "#c99a35"); text(name, px + 20, cy + 18, 30, "#1c2c4a", "left", true); text(total, px + CW, cy + 18, 24, "#53647d", "right", true); cy += 50;
+      const all = cols.reduce((n, c) => n + c[1], 0), k = CW / all;
+      const line = (cells, hh, fill, color, bold) => {
+        if (fill) rect(px, cy, CW, hh, fill);
+        let cx = px;
+        cells.forEach((c, i) => { const w = cols[i][1] * k, [v1, v2] = Array.isArray(c) ? c : [c, ""]; text(v1, cx + w / 2, cy + (v2 ? hh * 0.34 : hh / 2), 22, color, "center", bold, w - 8); if (v2) text(v2, cx + w / 2, cy + hh * 0.73, 18, "#53647d", "center", false, w - 8); cx += w; });
+        rect(px, cy + hh - 1, CW, 1, "#e3e9f1"); cy += hh;
+      };
+      line(cols.map((c) => c[0]), 46, "#1c2c4a", "#fff", true);
+      rows.forEach((o) => line(o.v, o.hh, o.fill, "#1c2c4a", false));
+      return cy;
+    };
+    const L = column(PAD, "팀전 시상", `${won(d.teamPrize)}원`, [["순위", 60], ["팀 (팀원)", 230], ["편차", 90], ["시상금", 110]],
+      d.team.map((t, i) => ({ hh: 66, fill: medal(t.rank), v: [rk(t.rank), [`${t.k + 1}팀${r.team[i] && r.team[i].goods ? " · " + r.team[i].goods : ""}`, teamNames(t)], signed(t.dev), am(r.team[i])] })));
+    const R = column(PAD + CW + GAP, "개인전 시상", `${won(d.soloPrize)}원`, [["순위", 60], ["회원명", 170], ["Total", 80], ["편차", 80], ["시상금", 100]],
+      d.players.map((p, i) => { const g = r.solo[i] && r.solo[i].goods; return { hh: g ? 62 : 44, fill: medal(p.rank), v: [rk(p.rank), g ? [`${p.m.name} (${p.team + 1}팀)`, g] : `${p.m.name} (${p.team + 1}팀)`, p.total ?? "-", signed(p.dev), am(r.solo[i])] }; }));
+    y = Math.max(L, R) + 30;
     const aw = d.awards.filter((w) => w.name || w.note || w.a.prize || w.a.goods);
     if (aw.length) { title("그 외 시상", `${won(d.etcPrize)}원`); table([["시상", 250], ["회원 / 내용", 410], ["상품", 230], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "시상", [w.name, w.note].filter(Boolean).join(" ") || "-", w.a.goods || "-", mn(w.a.prize)] }))); }
     const moneyTable = (name, head, list, total) => { const l = list.filter((v) => v.amt || v.memo); if (!l.length) return; title(name, `${won(total)}원`); table([[head, 300], ["내용", 560], ["금액", 220]], l.map((v) => ({ v: [v.name || "-", v.memo || "-", mn(v.amt)] }))); };
