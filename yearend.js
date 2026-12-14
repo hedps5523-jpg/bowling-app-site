@@ -96,7 +96,7 @@
       h("div", { class: "ye-sum" }, `${E.teams}팀 × ${E.size}명 = ${need}명`, h("small", {}, short ? `활동 회원은 ${members.length}명이에요. 일부 팀은 팀원 수를 다 채우지 않고 진행할 수 있어요.` : `활동 회원 ${members.length}명`)),
       ...prizeSetup(),
     ], [
-      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; E.result = k.result; persist(); draw(); }) : null,
+      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; E.result = k.result; delete E.result.teamRank; delete E.result.soloRank; persist(); draw(); }) : null,
       h("span", { class: "g" }, btn("다음: 회원 선택", () => { fitPicks(); go(2); }, "p")),
     ].filter(Boolean));
   }
@@ -109,9 +109,9 @@
       const base = sum(ids.filter(Boolean).map((id) => byId.get(id).ever));
       const pick = (id, i) => sel([[0, "회원 선택"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])], id, (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); }, `${k + 1}팀 ${i + 1}번 회원`);
       // 휴대폰 세로: 팀을 한 행(1팀~n팀)에 세로 줄로, 칸에는 이름·에버를 두 줄로 보이고 누르면 목록이 열림
-      if (nr) return h("div", { class: "ye-card" }, h("div", { class: "ye-th" }, h("b", {}, `${k + 1}팀`), h("small", {}, `${ids.filter(Boolean).length}명`), h("small", {}, base ? base.toFixed(1) : "-")),
+      if (nr) return h("div", { class: "ye-card" }, h("div", { class: "ye-th" }, h("b", {}, `${k + 1}팀`), h("small", {}, `${ids.filter(Boolean).length}명`), h("small", {}, base ? (base / ids.filter(Boolean).length).toFixed(1) : "-")),
         ids.map((id, i) => { const m = id ? byId.get(id) : null; return h("div", { class: "ye-mc" + (m ? "" : " e") }, h("span", {}, m ? m.name : "선택"), h("small", {}, m ? m.ever.toFixed(1) : "▾"), pick(id, i)); }));
-      return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `${ids.filter(Boolean).length}명 · 에버합 ${base.toFixed(1)}` : "")),
+      return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `${ids.filter(Boolean).length}명 · 평균에버 ${(base / ids.filter(Boolean).length).toFixed(1)}` : "")),
         ids.map(pick));
     });
     const cols = nr ? E.teams : Math.min(E.teams, window.innerWidth >= 1100 ? E.teams : Math.min(4, E.teams));
@@ -186,7 +186,7 @@
           cell((d) => [signed(d[k].dev, nr || tight ? 0 : 1), cls(d[k].dev)]), h("td", {}));
         const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, tight || nr ? "순위" : "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
           cell((d) => [d[k].rank == null ? "-" : d[k].rank + "위", ""]), h("td", {}));
-        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`, h("small", {}, `에버합 ${t.base.toFixed(1)}`)), lr),
+        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`, h("small", {}, `평균에버 ${f1(teamEver(t))}`)), lr),
           h("table", {}, head(cols), h("tbody", {}, rows, ta, dv, rk)));
       });
       if (nr) { // 휴대폰 세로: 팀 탭(1팀~6팀)으로 한 팀씩, 옆으로 밀어도 넘어감
@@ -225,6 +225,14 @@
   /* ---------- 시상 목록 · 정산 ---------- */
   const AWARDS = [["hg", "하이게임"], ["hs", "하이시리즈"], ["luck", "행운상"], ["last", "꼴찌상"]];
   const won = (v) => Number(v || 0).toLocaleString("ko-KR");
+  const teamEver = (t) => (t.ps.length ? t.base / t.ps.length : null); // 팀 평균에버(팀원 누적에버의 평균)
+  /* 시상 순위: 직접 지정한 순위가 우선, 나머지는 점수(편차) 순으로 빈 순위를 차례로. 제외(-1)는 순위 없음 */
+  function awardOrder(list, manual, keyOf) {
+    const taken = new Set(list.map((x) => manual[keyOf(x)]).filter((v) => v > 0));
+    let next = 1;
+    list.forEach((x) => { const m = manual[keyOf(x)]; x.auto = null; if (m > 0) x.aw = m; else if (m === -1) x.aw = null; else { while (taken.has(next)) next++; x.aw = x.dev == null ? null : next++; } });
+    return list.slice().sort((a, b) => (a.aw || 999) - (b.aw || 999));
+  }
   const bySort = (a, b) => (a.rank || 999) - (b.rank || 999) || (b.total || 0) - (a.total || 0);
   const rankPrize = (v) => (typeof v === "number" || v == null ? { goods: "", amt: v || 0 } : v); // 예전 저장값(금액만)도 그대로 씀
   function result() {
@@ -237,6 +245,7 @@
     if (!r.income) r.income = [{ name: "참가비", memo: "", amt: 0 }];
     if (!r.expense) r.expense = [{ name: "게임비", memo: "", amt: 0 }, { name: "락카비용", memo: "", amt: 0 }];
     r.memo = r.memo || "";
+    r.teamRank = r.teamRank || {}; r.soloRank = r.soloRank || {};
     return r;
   }
   function autoAward(key, players) { // 하이게임·하이시리즈는 점수에서 자동으로
@@ -247,9 +256,10 @@
   const isCustom = (a) => !AWARDS.some(([k]) => k === a.key);
   const sumOf = (l) => sum(l.map((x) => x.amt || 0));
   function report() {
-    const r = result(), players = solo().sort(bySort), team = teams().sort(bySort);
+    const r = result(), players = awardOrder(solo().sort(bySort), r.soloRank, (p) => p.id), team = awardOrder(teams().sort(bySort), r.teamRank, (t) => t.k);
     const awards = r.awards.map((a) => { const au = autoAward(a.key, players), id = a.who || (au ? au.id : 0); return { a, au, id, name: id && byId.has(id) ? byId.get(id).name : "", note: a.note || (au && id === au.id ? String(au.v) : "") }; });
-    const teamPrize = sum(team.map((_, i) => (r.team[i] && r.team[i].amt) || 0)), soloPrize = sum(players.map((_, i) => (r.solo[i] && r.solo[i].amt) || 0)), etcPrize = sum(r.awards.map((a) => a.prize || 0));
+    const amtOf = (list, x) => (x.aw && list[x.aw - 1] && list[x.aw - 1].amt) || 0;
+    const teamPrize = sum(team.map((t) => amtOf(r.team, t))), soloPrize = sum(players.map((p) => amtOf(r.solo, p))), etcPrize = sum(r.awards.map((a) => a.prize || 0));
     const prize = teamPrize + soloPrize + etcPrize, donate = sumOf(r.donate), income = sumOf(r.income), expense = sumOf(r.expense);
     return { r, players, team, awards, teamPrize, soloPrize, etcPrize, prize, donate, income, expense, balance: donate + income - prize - expense };
   }
@@ -294,13 +304,16 @@
     const updTotal = () => (totalEl.textContent = `시상금 합계 ${won(report().prize)}원`);
     // 시상 목록보다 순위가 많을 때는, 금액을 직접 적은 경우에만 그 순위를 목록에 추가
     const prizeCell = (list, i) => { const p = list[i] || rankPrize(); return money(p, "amt", () => { while (list.length < i) list.push(rankPrize()); list[i] = p; persist(); updTotal(); }); };
-    const rankText = (x) => (x.rank == null ? "-" : x.rank + "위");
     const sec = (title, right, ...kids) => h("section", { class: "ye-sec" }, h("div", { class: "ye-sh" }, h("b", {}, title), h("small", {}, right)), ...kids);
     const tbl = (widths, rows) => h("div", { class: "ye-card" }, h("table", {}, h("colgroup", {}, widths.map((w) => h("col", w ? { style: `width:${w}` } : {}))), h("tbody", {}, rows)));
     const goods = (p) => (p && p.goods ? ` · ${p.goods}` : "");
-    const teamSec = sec("팀전 순위", "시상금", tbl(["15%", "", "34%"], d.team.map((t, i) => h("tr", {}, h("td", {}, rankText(t)), h("td", { class: "nm" }, `${t.k + 1}팀`, h("small", {}, teamNames(t) + goods(r.team[i]))), h("td", {}, prizeCell(r.team, i))))));
+    // 시상 순위를 직접 지정(자동 / n위 / 제외)
+    const rankSel = (manual, key, x, count, name) => { const v = manual[key] || 0; const e = sel([[0, x.aw && !v ? `${x.aw}위` : "자동"], ...Array.from({ length: count }, (_, i) => [i + 1, `${i + 1}위 지정`]), [-1, "제외"]], v, (nv) => { if (+nv) manual[key] = +nv; else delete manual[key]; persist(); draw(); }, `${name} 시상 순위`); e.className = "rank" + (v ? " set" : ""); return e; };
+    const pz = (list, x) => (x.aw ? list[x.aw - 1] : null);
+    const moneyCell = (list, x) => h("td", {}, x.aw ? prizeCell(list, x.aw - 1) : "-");
+    const teamSec = sec("팀전 순위", "시상금", tbl(["22%", "", "30%"], d.team.map((t) => h("tr", {}, h("td", {}, rankSel(r.teamRank, t.k, t, d.team.length, `${t.k + 1}팀`)), h("td", { class: "nm" }, `${t.k + 1}팀${goods(pz(r.team, t))}`, h("small", {}, teamNames(t)), h("small", { class: "dv" }, `평균에버 ${f1(teamEver(t))} · 편차 `, h("b", { class: cls(t.dev) }, signed(t.dev)))), moneyCell(r.team, t)))));
     const shown = showAllSolo ? d.players : d.players.slice(0, 5);
-    const soloSec = sec("개인전 순위", "시상금", tbl(["15%", "", "34%"], shown.map((p, i) => h("tr", {}, h("td", {}, rankText(p)), h("td", { class: "nm" }, p.m.name, h("small", {}, (p.total == null ? "-" : `${p.total}점 · ${signed(p.dev)}`) + goods(r.solo[i]))), h("td", {}, prizeCell(r.solo, i))))),
+    const soloSec = sec("개인전 순위", "시상금", tbl(["22%", "", "30%"], shown.map((p) => h("tr", {}, h("td", {}, rankSel(r.soloRank, p.id, p, d.players.length, p.m.name)), h("td", { class: "nm" }, `${p.m.name}${goods(pz(r.solo, p))}`, h("small", { class: "dv" }, `평균에버 ${p.m.ever.toFixed(1)} · 편차 `, h("b", { class: cls(p.dev) }, signed(p.dev)))), moneyCell(r.solo, p)))),
       d.players.length > 5 ? h("button", { type: "button", class: "ye-link", onclick: () => { showAllSolo = !showAllSolo; draw(); } }, showAllSolo ? "접기" : `+ 순위 더 보기 (${d.players.length - 5}명)`) : null);
     const awardRows = d.awards.map(({ a, au }) => {
       const who = sel([[0, au && byId.has(au.id) ? `자동: ${byId.get(au.id).name}` : "회원 선택"], ...members.map((m) => [m.id, m.name])], a.who, (v) => { a.who = +v; persist(); draw(); }, `${a.name || "시상"} 회원`);
@@ -376,10 +389,10 @@
       rows.forEach((o) => line(o.v, o.hh, o.fill, "#1c2c4a", false));
       return cy;
     };
-    const L = column(PAD, "팀전 시상", `${won(d.teamPrize)}원`, [["순위", 60], ["팀 (팀원)", 230], ["편차", 90], ["시상금", 110]],
-      d.team.map((t, i) => ({ hh: 66, fill: medal(t.rank), v: [rk(t.rank), [`${t.k + 1}팀${r.team[i] && r.team[i].goods ? " · " + r.team[i].goods : ""}`, teamNames(t)], signed(t.dev), am(r.team[i])] })));
-    const R = column(PAD + CW + GAP, "개인전 시상", `${won(d.soloPrize)}원`, [["순위", 60], ["회원명", 170], ["Total", 80], ["편차", 80], ["시상금", 100]],
-      d.players.map((p, i) => { const g = r.solo[i] && r.solo[i].goods; return { hh: g ? 62 : 44, fill: medal(p.rank), v: [rk(p.rank), g ? [`${p.m.name} (${p.team + 1}팀)`, g] : `${p.m.name} (${p.team + 1}팀)`, p.total ?? "-", signed(p.dev), am(r.solo[i])] }; }));
+    const L = column(PAD, "팀전 시상", `${won(d.teamPrize)}원`, [["순위", 52], ["팀 (팀원)", 210], ["평균에버", 84], ["편차", 80], ["시상금", 92]],
+      d.team.map((t) => { const p = t.aw ? r.team[t.aw - 1] : null; return { hh: 66, fill: medal(t.aw), v: [rk(t.aw), [`${t.k + 1}팀${p && p.goods ? " · " + p.goods : ""}`, teamNames(t)], f1(teamEver(t)), signed(t.dev), am(p)] }; }));
+    const R = column(PAD + CW + GAP, "개인전 시상", `${won(d.soloPrize)}원`, [["순위", 52], ["회원명", 186], ["평균에버", 92], ["편차", 90], ["시상금", 100]],
+      d.players.map((p) => { const z = p.aw ? r.solo[p.aw - 1] : null, g = z && z.goods; return { hh: g ? 62 : 44, fill: medal(p.aw), v: [rk(p.aw), g ? [`${p.m.name} (${p.team + 1}팀)`, g] : `${p.m.name} (${p.team + 1}팀)`, p.m.ever.toFixed(1), signed(p.dev), am(z)] }; }));
     y = Math.max(L, R) + 30;
     const aw = d.awards.filter((w) => w.name || w.note || w.a.prize || w.a.goods);
     if (aw.length) { title("그 외 시상", `${won(d.etcPrize)}원`); table([["시상", 250], ["회원 / 내용", 410], ["상품", 230], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "시상", [w.name, w.note].filter(Boolean).join(" ") || "-", w.a.goods || "-", mn(w.a.prize)] }))); }
@@ -412,35 +425,40 @@
     c.height = H; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); paintReport(x, W);
     return c;
   }
+  const reportSet = () => [["보고", reportCanvas()], ["팀전 결과표", tablesCanvas("team")], ["개인전 결과표", tablesCanvas("solo")]];
   function previewReport() {
-    const img = h("img", { src: reportCanvas().toDataURL("image/jpeg", 0.85), alt: "연말결산 보고 미리보기" });
-    const ov = h("div", { class: "ye-pv" }, h("div", { class: "bar" }, h("b", {}, "보고 미리보기"), btn("JPG 저장", saveReport, "p"), btn("닫기", () => ov.remove())), h("div", { class: "pic" }, img));
+    const pics = reportSet().map(([t, c]) => h("figure", {}, h("figcaption", {}, t), h("img", { src: c.toDataURL("image/jpeg", 0.85), alt: `연말결산 ${t} 미리보기` })));
+    const ov = h("div", { class: "ye-pv" }, h("div", { class: "bar" }, h("b", {}, "보고 미리보기 (3장)"), btn("JPG 저장", saveReport, "p"), btn("닫기", () => ov.remove())), h("div", { class: "pic" }, pics));
     root.querySelector(".ye").append(ov);
   }
-  function saveReport() {
-    reportCanvas().toBlob((blob) => { if (!blob) return toast("이미지를 만들지 못했어요."); const a = h("a", { href: URL.createObjectURL(blob), download: `연말결산_보고_${todayStr()}.jpg` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("결산 보고 JPG를 저장했어요."); }, "image/jpeg", 0.92);
+  async function saveReport() {
+    for (const [t, c] of reportSet()) { // 보고 · 팀전 결과표 · 개인전 결과표를 차례로 저장
+      if (!(await download(c, `연말결산_${t.replace(/ /g, "_")}_${todayStr()}.jpg`, "image/jpeg", 0.92))) return;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    toast("이미지 3장(보고·팀전 결과표·개인전 결과표)을 저장했어요.", 4200);
   }
 
   /* ---------- 결과 이미지(PNG) ---------- */
-  function tables() {
-    if (E.mode === "solo") {
+  function tables(mode) {
+    if (mode === "solo") {
       const l = solo().sort((a, b) => (a.rank || 999) - (b.rank || 999) || (b.total || 0) - (a.total || 0));
-      return [{ title: "개인전 순위", cols: [["순위", 70], ["회원명", 200], ["팀", 70], ["1G", 80], ["2G", 80], ["3G", 80], ["4G", 80], ["Total", 90], ["Avg", 90], ["에버 편차", 110]],
-        rows: l.map((p) => ({ fill: p.rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][p.rank - 1] : null, v: [p.rank == null ? "-" : p.rank, label(p.m), `${p.team + 1}팀`, ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg), signed(p.dev)] })) }];
+      return [{ title: "개인전 순위", cols: [["순위", 70], ["회원명", 160], ["팀", 70], ["평균에버", 110], ["1G", 76], ["2G", 76], ["3G", 76], ["4G", 76], ["Total", 90], ["Avg", 90], ["에버 편차", 110]],
+        rows: l.map((p) => ({ fill: p.rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][p.rank - 1] : null, v: [p.rank == null ? "-" : p.rank, p.m.name, `${p.team + 1}팀`, p.m.ever.toFixed(1), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg), signed(p.dev)] })) }];
     }
-    return teams().map((t) => ({ title: `${t.k + 1}팀   에버합 ${t.base.toFixed(1)}   Last Rank : ${t.rank == null ? "-" : t.rank + "위"}`,
+    return teams().map((t) => ({ title: `${t.k + 1}팀   평균에버 ${f1(teamEver(t))}   에버 편차 ${signed(t.dev)}   Last Rank : ${t.rank == null ? "-" : t.rank + "위"}`,
       cols: [["회원명", 320], ["1G", 100], ["2G", 100], ["3G", 100], ["4G", 100], ["Total", 120], ["Avg", 110]],
       rows: [...t.ps.map((p) => ({ v: [label(p.m), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg)] })),
         { fill: "#f3f7fd", v: ["T_Avg", ...t.game.map((g) => f1(g.avg)), t.total ?? "-", f1(t.avg)] },
         { v: ["에버 편차", ...t.game.map((g) => signed(g.dev)), signed(t.dev), ""] },
         { fill: "#fff7df", v: ["Ranking", ...t.gameRank.map((r) => (r == null ? "-" : r + "위")), t.rank == null ? "-" : t.rank + "위", ""] }] }));
   }
-  function saveImage() {
-    const tb = tables(), W = 1090, RH = 46, PAD = 20;
+  function tablesCanvas(mode) {
+    const tb = tables(mode), W = 1090, RH = 46, PAD = 20;
     const H = 90 + tb.reduce((a, t) => a + 40 + RH * (t.rows.length + 1) + 24, 0) + 10;
     const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
     x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.fillStyle = "#1c2c4a"; x.fillRect(0, 0, W, 70);
-    x.textBaseline = "middle"; x.fillStyle = "#fff"; x.font = "bold 30px sans-serif"; x.fillText(`연말결산 이벤트 · ${everYear}년`, PAD, 36);
+    x.textBaseline = "middle"; x.fillStyle = "#fff"; x.font = "bold 30px sans-serif"; x.fillText(`${new Date().getFullYear()}년 연말결산 · ${mode === "solo" ? "개인전 결과표" : "팀전 결과표"}`, PAD, 36);
     let y = 90;
     tb.forEach((t) => {
       const sumW = t.cols.reduce((a, c2) => a + c2[1], 0), k = (W - PAD * 2) / sumW;
@@ -455,7 +473,11 @@
       t.rows.forEach((r) => line(r.v, r.fill, "#1c2c4a", !!r.fill));
       y += 24;
     });
-    c.toBlob((blob) => { if (!blob) return toast("이미지를 만들지 못했어요."); const a = h("a", { href: URL.createObjectURL(blob), download: `연말결산_${E.mode === "solo" ? "개인전" : "팀전"}_${todayStr()}.png` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("결과 이미지를 저장했어요."); }, "image/png");
+    return c;
+  }
+  const download = (canvas, name, type, q) => new Promise((done) => canvas.toBlob((blob) => { if (!blob) { toast("이미지를 만들지 못했어요."); return done(false); } const a = h("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); done(true); }, type, q));
+  async function saveImage() {
+    if (await download(tablesCanvas(E.mode), `연말결산_${E.mode === "solo" ? "개인전" : "팀전"}_${todayStr()}.png`, "image/png")) toast("결과 이미지를 저장했어요.");
   }
 
   function draw() {
