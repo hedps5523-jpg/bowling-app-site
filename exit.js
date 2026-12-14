@@ -1,7 +1,7 @@
 /* ---------- 화면별 표시 방식 ----------
    기록 조회·클럽관리·관리·내 앱·앱: 터치 기기(태블릿·폰)에서 첫 터치 때 전체화면으로 표시하고, ☰ 메뉴의 종료 항목은 두지 않아요.
    홈·회원·공지·투표(홈 화면 안): 기기 하단 메뉴가 보이는 일반 앱 화면에 종료 항목을 둬요. */
-const FULL_PATHS = ["/club", "/records", "/admin", "/myapps", "/apps"];
+const FULL_PATHS = ["/club", "/records", "/admin", "/myapps", "/apps", "/yearend"];
 const IS_FULL_PAGE = FULL_PATHS.includes(location.pathname.replace(/\/+$/, "").replace(/\.html$/, ""));
 /* 메뉴별 전체화면 (2026-11-23): 클럽관리·기록 조회·관리·내 앱·앱은 터치 기기에서 첫 터치 때 전체화면으로 켜고,
    나머지 메뉴(홈·회원·공지·투표 등)는 전체화면을 꺼요.

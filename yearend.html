@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>연말결산 이벤트</title>
+<meta name="description" content="볼링클럽 연말결산 이벤트 대진표·점수 입력">
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1c2c4a">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+html,body{margin:0;background:#fff;color:#1c2c4a}
+#bnav{display:none!important}
+body .wrap{max-width:none;padding:0;margin:0}
+.ye{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+.ye-tb{display:flex;align-items:center;gap:10px;background:#1c2c4a;color:#fff;padding:10px 14px;flex:none}
+.ye-tb b{font-size:18px}.ye-tb span{font-size:13px;opacity:.85}
+.ye-tb .x{margin-left:auto;border:1px solid #8aa0c0;background:none;color:#fff;border-radius:8px;padding:5px 14px;font:inherit;font-size:14px;cursor:pointer}
+.ye-st{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e9f1;flex:none;overflow-x:auto;white-space:nowrap}
+.ye-st span{border-radius:20px;padding:5px 12px;background:#eef2f7;color:#6b7b93;font-size:13px}
+.ye-st span.on{background:#2563c9;color:#fff;font-weight:700}
+.ye select{width:auto;font:inherit;border:1px solid #cbd5e3;border-radius:8px;background:#fff;color:#1c2c4a;padding:8px 10px}
+.ye-st select.mode{border:1.5px solid #2563c9;color:#1a56c4;font-weight:700;padding:4px 8px;font-size:14px}
+.ye-bd{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}
+.ye-ft{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e3e9f1;flex:none}
+.ye-ft .g{display:flex;gap:8px;margin-left:auto}
+.ye-ft .info{font-size:13px;color:#53647d}
+.ye button.b{border:1px solid #cbd5e3;background:#fff;color:#1c2c4a;border-radius:10px;padding:10px 18px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ye button.b.p{background:#2563c9;border-color:#2563c9;color:#fff}
+.ye button.b:disabled{opacity:.45;cursor:default}
+.ye-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:620px;margin:8px auto}
+.ye-pick label{display:block;font-weight:700;font-size:14px}
+.ye-pick select{width:100%;margin-top:6px;font-size:18px;padding:12px}
+.ye-sum{max-width:620px;margin:16px auto;text-align:center;border:1px solid #dbe2ec;border-radius:12px;padding:14px;font-size:17px;font-weight:700}
+.ye-sum small{display:block;font-weight:400;color:#6b7b93;font-size:13px;margin-top:4px}
+.ye-sum.bad{border-color:#c83237;color:#c83237}
+.ye-grid{display:grid;gap:10px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));align-items:start}
+.ye-card{border:1px solid #d5dee9;border-radius:12px;overflow:hidden}
+.ye-ch{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#eef3fa;padding:6px 10px;font-weight:700;font-size:15px}
+.ye-ch small{font-weight:400;font-size:12px;color:#53647d;margin-left:6px}
+.ye-card select{display:block;width:calc(100% - 16px);margin:8px}
+.ye-lr{border:1.5px solid #1c2c4a;border-radius:6px;padding:1px 10px;font-size:13px;background:#fff;white-space:nowrap}
+.ye table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.ye th{background:#1c2c4a;color:#fff;font-weight:700;padding:7px 1px}
+.ye td{text-align:center;padding:4px 1px;border-bottom:1px solid #edf1f6;white-space:nowrap;overflow:hidden}
+.ye td.nm{text-align:left;padding-left:6px;line-height:1.25;text-overflow:ellipsis}
+.ye td.nm small{display:block;font-size:11px;color:#7a8aa0}
+.ye td input{width:100%;box-sizing:border-box;text-align:center;font:inherit;border:1px solid #d5dee9;border-radius:6px;padding:6px 0;margin:0;color:#1c2c4a;background:#fff;min-width:0}
+.ye td input:focus{outline:2px solid #2563c9;outline-offset:-1px;background:#e8f1ff}
+.ye tr.t1 td{background:#fbf0cf}.ye tr.t2 td{background:#eef1f5}.ye tr.t3 td{background:#f7ebe0}
+.ye tr.ta td{background:#f3f7fd;font-weight:700}
+.ye tr.dv td{font-weight:700}
+.ye tr.rk td{background:#fff7df;font-weight:700}
+.ye .up{color:#0f8a45;font-weight:700}.ye .dn{color:#c83237;font-weight:700}
+.ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
+/* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
+.ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
+.ye.narrow .ye-st{gap:4px;padding:6px 6px}.ye.narrow .ye-st span{padding:4px 8px;font-size:12px}
+.ye.narrow .ye-bd{padding:6px}
+.ye.narrow table{font-size:12px}.ye.narrow th{padding:5px 0;font-size:11px}.ye.narrow td{padding:3px 0}
+.ye.narrow td.nm{padding-left:3px}.ye.narrow td.nm small{font-size:10px}
+.ye.narrow td input{padding:7px 0;border-radius:4px;font-size:13px}
+.ye.narrow tr.dv td{font-size:11px}
+.ye.narrow .ye-ft{padding-left:6px;padding-right:6px}.ye.narrow button.b{padding:9px 12px;font-size:13px}
+</style>
+</head>
+<body class="pc viewonly">
+<div class="wrap">
+  <div class="appbar" hidden><div class="topbar"><b class="tb-title" id="appName"></b><button class="burger" id="burger" type="button" hidden>☰</button></div><div class="dim" id="dim" hidden></div><div class="dd" id="dd" hidden></div><div class="fix" id="fix"><div class="pchead" id="pchead" hidden><div class="pcnav" id="pcnav"></div><div class="pcsub" id="pcsub"></div><div class="pcwho"><span id="authStatus"></span><button type="button" class="pcbtn" id="logoutBtn">로그아웃</button></div></div></div></div>
+  <main id="view" hidden></main>
+  <div id="ye"><p class="ye-msg">불러오는 중…</p></div>
+</div>
+<div class="pcmodal" id="modal" hidden><div class="pcdlg" role="dialog" aria-modal="true"><div class="pcdlg-h" id="modalTitle"></div><div class="pcdlg-b" id="modalBody"></div><div class="pcdlg-f" id="modalFoot"></div></div></div>
+<div class="pcmenu" id="fileMenu" hidden></div>
+<div class="toastc" id="toastc" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:80px;z-index:50;background:#1c2c4a;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;max-width:90%"></div>
+<script src="/common.js"></script>
+<script src="/exit.js?v=20261214a"></script>
+<script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
+<script src="/club.js?v=20261128a"></script>
+<script src="/yearend.js?v=20261214a"></script>
+</body>
+</html>
