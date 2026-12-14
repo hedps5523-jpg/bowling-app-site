@@ -6,7 +6,7 @@
   const root = document.getElementById("ye");
   const KEY = "yearendEvent";
   const MIN = 2, MAX = 6, GAMES = [0, 1, 2, 3];
-  const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: { team: [], solo: [], awards: null, memo: "" } });
+  const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: {} });
   let E = blank();
   try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.picks) E = Object.assign(blank(), v); } catch {}
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} };
@@ -76,7 +76,7 @@
   const range = (unit) => Array.from({ length: MAX - MIN + 1 }, (_, i) => [MIN + i, `${MIN + i}${unit}`]);
 
   function frame(body, foot) {
-    const names = narrow() ? ["1 팀", "2 회원", "3 점수", "4 결과"] : ["1 팀 구성", "2 회원 선택", "3 대진표·점수 입력", "4 결과"];
+    const names = narrow() ? ["시상", "회원", "점수", "결과", "정산"].map((t, i) => (E.step === i + 1 ? `${i + 1} ${t}` : `${i + 1}`)) : ["1 팀·시상", "2 회원 선택", "3 대진표·점수 입력", "4 결과", "5 정산·보고"]; // 세로: 지금 단계만 이름까지
     const st = h("div", { class: "ye-st" }, names.map((t, i) => h("span", { class: E.step === i + 1 ? "on" : "" }, t)));
     if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
@@ -94,8 +94,9 @@
         h("label", {}, "팀 수", sel(range("팀"), E.teams, (v) => { E.teams = +v; E.orderSolo = []; persist(); draw(); }, "팀 수")),
         h("label", {}, "팀원 수", sel(range("명"), E.size, (v) => { E.size = +v; E.orderSolo = []; persist(); draw(); }, "팀원 수"))),
       h("div", { class: "ye-sum" }, `${E.teams}팀 × ${E.size}명 = ${need}명`, h("small", {}, short ? `활동 회원은 ${members.length}명이에요. 일부 팀은 팀원 수를 다 채우지 않고 진행할 수 있어요.` : `활동 회원 ${members.length}명`)),
+      ...prizeSetup(),
     ], [
-      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; persist(); draw(); }) : null,
+      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; E.result = k.result; persist(); draw(); }) : null,
       h("span", { class: "g" }, btn("다음: 회원 선택", () => { fitPicks(); go(2); }, "p")),
     ].filter(Boolean));
   }
@@ -215,14 +216,21 @@
     }
   }
 
-  /* ---------- 4단계 결과: 순위(자동) · 시상금 · 기타 수상 · 기타 내용 ---------- */
+  /* ---------- 시상 목록 · 정산 ---------- */
   const AWARDS = [["hg", "하이게임"], ["hs", "하이시리즈"], ["luck", "행운상"], ["last", "꼴찌상"]];
   const won = (v) => Number(v || 0).toLocaleString("ko-KR");
   const bySort = (a, b) => (a.rank || 999) - (b.rank || 999) || (b.total || 0) - (a.total || 0);
+  const rankPrize = (v) => (typeof v === "number" || v == null ? { goods: "", amt: v || 0 } : v); // 예전 저장값(금액만)도 그대로 씀
   function result() {
     const r = (E.result = E.result || {}); // 같은 객체를 계속 씀(입력칸이 붙잡고 있는 값이 사라지지 않게)
-    r.team = r.team || []; r.solo = r.solo || []; r.memo = r.memo || "";
-    if (!r.awards) r.awards = AWARDS.map(([key, name]) => ({ key, name, who: 0, note: "", prize: 0 }));
+    // 목록(배열)은 바꿔치기하지 않고 그대로 씀(화면의 입력칸·단추가 붙잡고 있음)
+    ["team", "solo"].forEach((k) => { if (!r[k] || !r[k].length) r[k] = [rankPrize(), rankPrize(), rankPrize()]; else r[k].forEach((v, i) => { if (!v || typeof v !== "object") r[k][i] = rankPrize(v); }); });
+    if (!r.awards) r.awards = AWARDS.map(([key, name]) => ({ key, name, who: 0, note: "", goods: "", prize: 0 }));
+    if (!r.donate) r.donate = [{ name: "", memo: "", amt: 0 }];
+    if (!r.sponsor) r.sponsor = [{ name: "", memo: "", qty: "" }];
+    if (!r.income) r.income = [{ name: "참가비", memo: "", amt: 0 }];
+    if (!r.expense) r.expense = [{ name: "게임비", memo: "", amt: 0 }, { name: "락카비용", memo: "", amt: 0 }];
+    r.memo = r.memo || "";
     return r;
   }
   function autoAward(key, players) { // 하이게임·하이시리즈는 점수에서 자동으로
@@ -230,54 +238,104 @@
     players.forEach((p) => { const v = key === "hg" ? Math.max(0, ...p.sc.map((x) => x || 0)) : key === "hs" ? p.total || 0 : 0; if (v > 0 && (!best || v > best.v)) best = { id: p.id, v }; });
     return best;
   }
+  const isCustom = (a) => !AWARDS.some(([k]) => k === a.key);
+  const sumOf = (l) => sum(l.map((x) => x.amt || 0));
   function report() {
     const r = result(), players = solo().sort(bySort), team = teams().sort(bySort);
     const awards = r.awards.map((a) => { const au = autoAward(a.key, players), id = a.who || (au ? au.id : 0); return { a, au, id, name: id && byId.has(id) ? byId.get(id).name : "", note: a.note || (au && id === au.id ? String(au.v) : "") }; });
-    const total = team.reduce((x, _, i) => x + (r.team[i] || 0), 0) + players.reduce((x, _, i) => x + (r.solo[i] || 0), 0) + r.awards.reduce((x, a) => x + (a.prize || 0), 0);
-    return { r, players, team, awards, total };
+    const teamPrize = sum(team.map((_, i) => (r.team[i] && r.team[i].amt) || 0)), soloPrize = sum(players.map((_, i) => (r.solo[i] && r.solo[i].amt) || 0)), etcPrize = sum(r.awards.map((a) => a.prize || 0));
+    const prize = teamPrize + soloPrize + etcPrize, donate = sumOf(r.donate), income = sumOf(r.income), expense = sumOf(r.expense);
+    return { r, players, team, awards, teamPrize, soloPrize, etcPrize, prize, donate, income, expense, balance: donate + income - prize - expense };
   }
   const teamNames = (t) => t.ps.map((p) => p.m.name).join("·");
 
+  const money = (obj, key, after) => {
+    const e = h("input", { class: "money", inputmode: "numeric", value: obj[key] ? won(obj[key]) : "", placeholder: "0", "aria-label": "금액" });
+    e.oninput = () => { const n = +e.value.replace(/\D/g, "").slice(0, 9) || 0; e.value = n ? won(n) : ""; obj[key] = n; persist(); if (after) after(); };
+    return e;
+  };
+  const txt = (obj, key, placeholder, extra = "") => {
+    const e = h("input", { class: "txt " + extra, placeholder, value: obj[key] || "", maxlength: "40", "aria-label": placeholder });
+    e.oninput = () => { obj[key] = e.value; persist(); };
+    return e;
+  };
+  const delBtn = (list, i) => h("button", { type: "button", class: "ye-del", "aria-label": "줄 삭제", onclick: () => { list.splice(i, 1); persist(); draw(); } }, "✕");
+  const addBtn = (label2, fn) => h("button", { type: "button", class: "ye-link", onclick: () => { fn(); persist(); draw(); } }, label2);
+  const listBox = (title, total, rows, add) => h("section", { class: "ye-sec" }, h("div", { class: "ye-sh" }, h("b", {}, title), total), h("div", { class: "ye-card ye-list" }, rows, add));
+
+  /* 1단계의 시상 목록: 팀전 · 개인전 · 그 외 */
+  function prizeSetup() {
+    const r = result();
+    const sums = [h("small", {}), h("small", {}), h("small", {})], all = h("span", {});
+    const upd = () => {
+      const t = sum(r.team.map((x) => x.amt || 0)), s = sum(r.solo.map((x) => x.amt || 0)), a = sum(r.awards.map((x) => x.prize || 0));
+      [t, s, a].forEach((v, i) => (sums[i].textContent = `${won(v)}원`)); all.textContent = `${won(t + s + a)}원`;
+    };
+    const rank = (title, list, k) => listBox(title, sums[k], list.map((p, i) => h("div", { class: "ye-ln" }, h("b", { class: "k" }, `${i + 1}위`), txt(p, "goods", "상품·비고"), money(p, "amt", upd), delBtn(list, i))), addBtn("+ 순위 추가", () => list.push(rankPrize())));
+    const etc = listBox("그 외 시상", sums[2], r.awards.map((a, i) => h("div", { class: "ye-ln" }, isCustom(a) ? txt(a, "name", "시상 이름", "nm") : h("b", { class: "nm" }, a.name), txt(a, "goods", "상품"), money(a, "prize", upd), delBtn(r.awards, i))),
+      addBtn("+ 시상 항목 추가", () => r.awards.push({ key: "c" + Date.now(), name: "", who: 0, note: "", goods: "", prize: 0 })));
+    upd();
+    const cols = narrow() ? 1 : window.innerWidth >= 1100 ? 3 : 2; if (cols === 2) etc.style.gridColumn = "1 / -1"; // 폭이 좁으면 그 외 시상은 아래 한 줄 전체
+    return [h("div", { class: "ye-grid ye-res", style: `--cols:${cols}` }, rank("팀전 시상", r.team, 0), rank("개인전 시상", r.solo, 1), etc),
+      h("div", { class: "ye-total" }, h("span", {}, "시상금 예정 합계"), all)];
+  }
+
+  /* 4단계 결과: 순위(자동)에 1단계 시상금이 붙고, 받는 회원만 확인 */
   let showAllSolo = false;
   function step4() {
     const nr = narrow(), d = report(), r = d.r;
     const totalEl = h("span", { class: "info" });
-    const updTotal = () => (totalEl.textContent = `시상금 합계 ${won(report().total)}원`);
-    const money = (value, set) => {
-      const e = h("input", { class: "money", inputmode: "numeric", value: value ? won(value) : "", placeholder: "0", "aria-label": "시상금" });
-      e.oninput = () => { const n = +e.value.replace(/\D/g, "").slice(0, 9) || 0; e.value = n ? won(n) : ""; set(n); persist(); updTotal(); };
-      return e;
-    };
+    const updTotal = () => (totalEl.textContent = `시상금 합계 ${won(report().prize)}원`);
+    // 시상 목록보다 순위가 많을 때는, 금액을 직접 적은 경우에만 그 순위를 목록에 추가
+    const prizeCell = (list, i) => { const p = list[i] || rankPrize(); return money(p, "amt", () => { while (list.length < i) list.push(rankPrize()); list[i] = p; persist(); updTotal(); }); };
     const rankText = (x) => (x.rank == null ? "-" : x.rank + "위");
     const sec = (title, right, ...kids) => h("section", { class: "ye-sec" }, h("div", { class: "ye-sh" }, h("b", {}, title), h("small", {}, right)), ...kids);
     const tbl = (widths, rows) => h("div", { class: "ye-card" }, h("table", {}, h("colgroup", {}, widths.map((w) => h("col", w ? { style: `width:${w}` } : {}))), h("tbody", {}, rows)));
-    const teamSec = sec("팀전 순위", "시상금", tbl(["15%", "", "34%"], d.team.map((t, i) => h("tr", {}, h("td", {}, rankText(t)), h("td", { class: "nm" }, `${t.k + 1}팀`, h("small", {}, teamNames(t))), h("td", {}, money(r.team[i], (n) => (r.team[i] = n)))))));
+    const goods = (p) => (p && p.goods ? ` · ${p.goods}` : "");
+    const teamSec = sec("팀전 순위", "시상금", tbl(["15%", "", "34%"], d.team.map((t, i) => h("tr", {}, h("td", {}, rankText(t)), h("td", { class: "nm" }, `${t.k + 1}팀`, h("small", {}, teamNames(t) + goods(r.team[i]))), h("td", {}, prizeCell(r.team, i))))));
     const shown = showAllSolo ? d.players : d.players.slice(0, 5);
-    const soloSec = sec("개인전 순위", "시상금", tbl(["15%", "", "34%"], shown.map((p, i) => h("tr", {}, h("td", {}, rankText(p)), h("td", { class: "nm" }, p.m.name, h("small", {}, p.total == null ? "-" : `${p.total}점 · ${signed(p.dev)}`)), h("td", {}, money(r.solo[i], (n) => (r.solo[i] = n)))))),
+    const soloSec = sec("개인전 순위", "시상금", tbl(["15%", "", "34%"], shown.map((p, i) => h("tr", {}, h("td", {}, rankText(p)), h("td", { class: "nm" }, p.m.name, h("small", {}, (p.total == null ? "-" : `${p.total}점 · ${signed(p.dev)}`) + goods(r.solo[i]))), h("td", {}, prizeCell(r.solo, i))))),
       d.players.length > 5 ? h("button", { type: "button", class: "ye-link", onclick: () => { showAllSolo = !showAllSolo; draw(); } }, showAllSolo ? "접기" : `+ 순위 더 보기 (${d.players.length - 5}명)`) : null);
-    const awardRows = d.awards.map(({ a, au }, i) => {
-      const custom = !AWARDS.some(([k]) => k === a.key);
-      const nameEl = custom ? h("input", { class: "txt", placeholder: "수상 이름", value: a.name, maxlength: "20" }) : h("b", {}, a.name);
-      if (custom) nameEl.oninput = () => { a.name = nameEl.value; persist(); };
-      const who = sel([[0, au && byId.has(au.id) ? `자동: ${byId.get(au.id).name}` : "회원 선택"], ...members.map((m) => [m.id, m.name])], a.who, (v) => { a.who = +v; persist(); draw(); }, `${a.name || "수상"} 회원`);
-      const note = h("input", { class: "txt", placeholder: au && !a.who ? String(au.v) : "내용", value: a.note, maxlength: "30" }); note.oninput = () => { a.note = note.value; persist(); };
-      return h("div", { class: "ye-aw" }, h("div", { class: "n" }, nameEl, custom ? h("button", { type: "button", class: "ye-del", "aria-label": "수상 항목 삭제", onclick: () => { r.awards.splice(i, 1); persist(); draw(); } }, "✕") : null),
-        h("div", { class: "f" }, who, note, money(a.prize, (n) => (a.prize = n))));
+    const awardRows = d.awards.map(({ a, au }) => {
+      const who = sel([[0, au && byId.has(au.id) ? `자동: ${byId.get(au.id).name}` : "회원 선택"], ...members.map((m) => [m.id, m.name])], a.who, (v) => { a.who = +v; persist(); draw(); }, `${a.name || "시상"} 회원`);
+      return h("div", { class: "ye-aw" }, h("div", { class: "n" }, h("b", {}, a.name || "시상"), h("small", {}, a.goods || "")),
+        h("div", { class: "f" }, who, txt(a, "note", au && !a.who ? String(au.v) : "내용"), money(a, "prize", updTotal)));
     });
-    const memo = h("textarea", { class: "ye-memo", placeholder: "협찬, 공지, 총평 등 자유 입력", maxlength: "500" }); memo.value = r.memo; memo.oninput = () => { r.memo = memo.value; persist(); };
-    const etcSec = sec("기타 수상", "회원 · 내용 · 시상금", ...awardRows,
-      h("button", { type: "button", class: "ye-link", onclick: () => { r.awards.push({ key: "c" + Date.now(), name: "", who: 0, note: "", prize: 0 }); persist(); draw(); } }, "+ 수상 항목 추가"),
-      h("div", { class: "ye-sh" }, h("b", {}, "기타 내용")), memo);
+    const etcSec = sec("그 외 시상", "회원 · 내용 · 시상금", ...awardRows);
     updTotal();
     frame(h("div", { class: "ye-grid ye-res", style: `--cols:${nr ? 1 : window.innerWidth >= 1000 ? 3 : 2}` }, teamSec, soloSec, etcSec), [
       btn("이전", () => go(3)), totalEl,
-      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "보고 JPG" : "결산 보고 JPG 만들기", saveReport, "p")),
+      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "정산" : "다음: 정산·보고", () => go(5), "p")),
     ]);
   }
 
-  /* ---------- 결산 보고 JPG (세로 한 장) ---------- */
+  /* 5단계 정산·보고: 찬조금 · 협찬 · 기타 수입 · 지출을 직접 입력한 뒤 보고 이미지를 만듦 */
+  function step5() {
+    const nr = narrow(), r = result();
+    const sums = [h("small", {}), h("small", {}), h("small", {}), h("small", {})], line = h("span", {}), bal = h("span", {});
+    const upd = () => {
+      const d = report();
+      sums[0].textContent = `${won(d.donate)}원`; sums[1].textContent = `${r.sponsor.filter((x) => x.name || x.memo).length}건`; sums[2].textContent = `${won(d.income)}원`; sums[3].textContent = `${won(d.expense)}원`;
+      line.textContent = `수입 ${won(d.donate + d.income)} − 시상금 ${won(d.prize)} − 지출 ${won(d.expense)}`;
+      bal.textContent = `잔액 ${d.balance < 0 ? "−" : ""}${won(Math.abs(d.balance))}원`; bal.className = d.balance < 0 ? "dn" : "";
+    };
+    const moneyList = (title, list, k, ph1, ph2, addText) => listBox(title, sums[k], list.map((x, i) => h("div", { class: "ye-ln" }, txt(x, "name", ph1, "nm"), txt(x, "memo", ph2), money(x, "amt", upd), delBtn(list, i))), addBtn(addText, () => list.push({ name: "", memo: "", amt: 0 })));
+    const sponsor = listBox("협찬 내역", sums[1], r.sponsor.map((x, i) => { const a = txt(x, "name", "협찬처", "nm"), b = txt(x, "memo", "품목"), c = txt(x, "qty", "수량", "qty"); a.addEventListener("input", upd); b.addEventListener("input", upd); return h("div", { class: "ye-ln" }, a, b, c, delBtn(r.sponsor, i)); }),
+      addBtn("+ 협찬 추가", () => r.sponsor.push({ name: "", memo: "", qty: "" })));
+    const memo = h("textarea", { class: "ye-memo", placeholder: "총평, 공지, 잔액 처리 등 자유 입력", maxlength: "500" }); memo.value = r.memo; memo.oninput = () => { r.memo = memo.value; persist(); };
+    const grid = h("div", { class: "ye-grid ye-res", style: `--cols:${nr ? 1 : 2}` },
+      moneyList("찬조금 (수입)", r.donate, 0, "찬조자", "내용", "+ 찬조 추가"), sponsor,
+      moneyList("기타 수입", r.income, 2, "항목", "내용", "+ 수입 추가"), moneyList("지출", r.expense, 3, "항목", "내용", "+ 지출 추가"));
+    upd();
+    frame([grid, h("div", { class: "ye-total" }, line, bal), h("div", { class: "ye-sh" }, h("b", {}, "기타 내용")), memo], [
+      btn("이전", () => go(4)),
+      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "미리보기" : "보고 미리보기", previewReport), btn(nr ? "보고 JPG" : "결산 보고 JPG 만들기", saveReport, "p")),
+    ]);
+  }
+
+  /* ---------- 결산 보고 JPG (세로) ---------- */
   function paintReport(x, W) {
-    const d = report(), PAD = 40, IN = W - PAD * 2, now = new Date(), day = "일월화수목금토"[now.getDay()];
+    const d = report(), r = d.r, PAD = 40, IN = W - PAD * 2, now = new Date(), day = "일월화수목금토"[now.getDay()];
     let y = 0;
     const rect = (px, py, w, hh, c) => { x.fillStyle = c; x.fillRect(px, py, w, hh); };
     const text = (t, px, py, size, color, align = "center", bold = false, max) => { x.font = `${bold ? "bold " : ""}${size}px sans-serif`; x.fillStyle = color; x.textAlign = align; x.textBaseline = "middle"; x.fillText(String(t), px, py, max); };
@@ -285,40 +343,59 @@
     text(S.programTitle || "볼링 클럽", W / 2, 52, 28, "#c9d6ea");
     text(`${now.getFullYear()}년 연말결산 보고`, W / 2, 112, 54, "#fff", "center", true, IN);
     text(`${todayStr().replace(/-/g, ".")} (${day}) · 참가 ${d.players.length}명 · ${d.team.length}팀`, W / 2, 170, 28, "#c9d6ea");
-    y = 240;
-    const title = (t) => { rect(PAD, y, 9, 36, "#c99a35"); text(t, PAD + 24, y + 19, 32, "#1c2c4a", "left", true); y += 56; };
+    y = 236;
+    const title = (t, right) => { rect(PAD, y, 9, 36, "#c99a35"); text(t, PAD + 24, y + 19, 32, "#1c2c4a", "left", true); if (right) text(right, W - PAD, y + 19, 26, "#53647d", "right", true); y += 52; };
     const table = (cols, rows) => {
-      const sum2 = cols.reduce((a, c) => a + c[1], 0), k = IN / sum2;
-      const line = (vals, fill, color, bold) => { if (fill) rect(PAD, y, IN, 50, fill); let cx = PAD; vals.forEach((v, i) => { const w = cols[i][1] * k; text(v, cx + w / 2, y + 26, 25, color, "center", bold, w - 14); cx += w; }); rect(PAD, y + 49, IN, 1, "#e3e9f1"); y += 50; };
-      line(cols.map((c) => c[0]), "#1c2c4a", "#fff", true);
-      rows.forEach((r2) => line(r2.v, r2.fill, "#1c2c4a", false));
-      y += 30;
+      const all = cols.reduce((a, c) => a + c[1], 0), k = IN / all;
+      const row = (vals, fill, color, bold) => { if (fill) rect(PAD, y, IN, 48, fill); let cx = PAD; vals.forEach((v, i) => { const w = cols[i][1] * k; text(v, cx + w / 2, y + 25, 24, color, "center", bold, w - 14); cx += w; }); rect(PAD, y + 47, IN, 1, "#e3e9f1"); y += 48; };
+      row(cols.map((c) => c[0]), "#1c2c4a", "#fff", true);
+      rows.forEach((r2) => row(r2.v, r2.fill, "#1c2c4a", false));
+      y += 28;
     };
     const medal = (rank) => (rank && rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][rank - 1] : null);
-    const money = (v) => (v ? won(v) : "-"), rk = (v) => (v == null ? "-" : v);
-    title("팀전 순위");
-    table([["순위", 90], ["팀 (팀원)", 560], ["에버 편차", 180], ["시상금", 170]], d.team.map((t, i) => ({ fill: medal(t.rank), v: [rk(t.rank), `${t.k + 1}팀  ${teamNames(t)}`, signed(t.dev), money(d.r.team[i])] })));
-    title("개인전 순위");
-    table([["순위", 90], ["회원명", 260], ["팀", 100], ["Total", 160], ["에버 편차", 200], ["시상금", 190]], d.players.map((p, i) => ({ fill: medal(p.rank), v: [rk(p.rank), p.m.name, `${p.team + 1}팀`, p.total ?? "-", signed(p.dev), money(d.r.solo[i])] })));
-    const aw = d.awards.filter((w) => w.name || w.note || w.a.prize);
-    if (aw.length) { title("기타 수상"); table([["수상", 280], ["회원 / 내용", 530], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "수상", [w.name, w.note].filter(Boolean).join(" ") || "-", money(w.a.prize)] }))); }
-    rect(PAD, y, IN, 66, "#fff7df"); text("시상금 합계", PAD + 24, y + 34, 32, "#1c2c4a", "left", true); text(`${won(d.total)}원`, W - PAD - 24, y + 34, 32, "#1c2c4a", "right", true); y += 96;
-    if (d.r.memo.trim()) {
+    const mn = (v) => (v ? won(v) : "-"), rk = (v) => (v == null ? "-" : v), gd = (p) => (p && p.goods) || "-", am = (p) => mn(p && p.amt);
+    title("팀전 시상", `${won(d.teamPrize)}원`);
+    table([["순위", 80], ["팀 (팀원)", 500], ["에버 편차", 160], ["상품", 150], ["시상금", 160]], d.team.map((t, i) => ({ fill: medal(t.rank), v: [rk(t.rank), `${t.k + 1}팀  ${teamNames(t)}`, signed(t.dev), gd(r.team[i]), am(r.team[i])] })));
+    title("개인전 시상", `${won(d.soloPrize)}원`);
+    table([["순위", 80], ["회원명", 220], ["팀", 90], ["Total", 140], ["에버 편차", 180], ["상품", 180], ["시상금", 160]], d.players.map((p, i) => ({ fill: medal(p.rank), v: [rk(p.rank), p.m.name, `${p.team + 1}팀`, p.total ?? "-", signed(p.dev), gd(r.solo[i]), am(r.solo[i])] })));
+    const aw = d.awards.filter((w) => w.name || w.note || w.a.prize || w.a.goods);
+    if (aw.length) { title("그 외 시상", `${won(d.etcPrize)}원`); table([["시상", 250], ["회원 / 내용", 410], ["상품", 230], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "시상", [w.name, w.note].filter(Boolean).join(" ") || "-", w.a.goods || "-", mn(w.a.prize)] }))); }
+    const moneyTable = (name, head, list, total) => { const l = list.filter((v) => v.amt || v.memo); if (!l.length) return; title(name, `${won(total)}원`); table([[head, 300], ["내용", 560], ["금액", 220]], l.map((v) => ({ v: [v.name || "-", v.memo || "-", mn(v.amt)] }))); };
+    moneyTable("찬조금", "찬조자", r.donate, d.donate);
+    const sp = r.sponsor.filter((v) => v.name || v.memo);
+    if (sp.length) { title("협찬 내역", `${sp.length}건`); table([["협찬처", 300], ["품목", 560], ["수량", 220]], sp.map((v) => ({ v: [v.name || "-", v.memo || "-", v.qty || "-"] }))); }
+    moneyTable("기타 수입", "항목", r.income, d.income);
+    moneyTable("지출", "항목", r.expense, d.expense);
+    title("정산");
+    const sline = (a, b, fill, bold, color = "#1c2c4a") => { rect(PAD, y, IN, 54, fill); text(a, PAD + 24, y + 28, 27, "#1c2c4a", "left", bold, IN * 0.68); text(b, W - PAD - 24, y + 28, 27, color, "right", bold); rect(PAD, y + 53, IN, 1, "#dbe2ec"); y += 54; };
+    sline(`수입 합계  (찬조금 ${won(d.donate)} + 기타 수입 ${won(d.income)})`, `${won(d.donate + d.income)}원`, "#f3f7fd", false);
+    sline(`지출 합계  (시상금 ${won(d.prize)} + 비용 ${won(d.expense)})`, `${won(d.prize + d.expense)}원`, "#f3f7fd", false);
+    sline("잔액", `${d.balance < 0 ? "−" : ""}${won(Math.abs(d.balance))}원`, "#fff7df", true, d.balance < 0 ? "#c83237" : "#1c2c4a");
+    y += 30;
+    if (r.memo.trim()) {
       title("기타 내용"); x.font = "26px sans-serif";
       const lines = [];
-      d.r.memo.trim().split("\n").forEach((p) => { let cur = ""; for (const ch of p) { if (x.measureText(cur + ch).width > IN - 40) { lines.push(cur); cur = ch; } else cur += ch; } lines.push(cur); });
+      r.memo.trim().split("\n").forEach((p) => { let cur = ""; for (const ch of p) { if (x.measureText(cur + ch).width > IN - 40) { lines.push(cur); cur = ch; } else cur += ch; } lines.push(cur); });
       const hh = lines.length * 40 + 30; x.strokeStyle = "#dbe2ec"; x.lineWidth = 2; x.strokeRect(PAD, y, IN, hh);
       lines.forEach((l, i) => text(l, PAD + 20, y + 35 + i * 40, 26, "#1c2c4a", "left")); y += hh + 30;
     }
     text("Bowling APP · 연말결산 이벤트", W / 2, y + 16, 22, "#9aa8b9"); y += 56;
-    return Math.max(y, Math.round(W * 1.414)); // 세로 한 장(최소 A4 비율)
+    return Math.max(y, Math.round(W * 1.414));
   }
-  function saveReport() {
+  function reportCanvas() {
     persist();
-    const W = 1080, c = document.createElement("canvas"); c.width = W; c.height = 8000;
+    const W = 1080, c = document.createElement("canvas"); c.width = W; c.height = 12000;
     const H = paintReport(c.getContext("2d"), W);
     c.height = H; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); paintReport(x, W);
-    c.toBlob((blob) => { if (!blob) return toast("이미지를 만들지 못했어요."); const a = h("a", { href: URL.createObjectURL(blob), download: `연말결산_보고_${todayStr()}.jpg` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("결산 보고 JPG를 저장했어요."); }, "image/jpeg", 0.92);
+    return c;
+  }
+  function previewReport() {
+    const img = h("img", { src: reportCanvas().toDataURL("image/jpeg", 0.85), alt: "연말결산 보고 미리보기" });
+    const ov = h("div", { class: "ye-pv" }, h("div", { class: "bar" }, h("b", {}, "보고 미리보기"), btn("JPG 저장", saveReport, "p"), btn("닫기", () => ov.remove())), h("div", { class: "pic" }, img));
+    root.querySelector(".ye").append(ov);
+  }
+  function saveReport() {
+    reportCanvas().toBlob((blob) => { if (!blob) return toast("이미지를 만들지 못했어요."); const a = h("a", { href: URL.createObjectURL(blob), download: `연말결산_보고_${todayStr()}.jpg` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("결산 보고 JPG를 저장했어요."); }, "image/jpeg", 0.92);
   }
 
   /* ---------- 결과 이미지(PNG) ---------- */
@@ -362,7 +439,7 @@
     const sc = root.querySelector(".ye-bd"), keep = sc ? [E.step, sc.scrollTop] : null;
     if (E.step > 1) fitPicks();
     if (E.step >= 3 && !ready()) E.step = 2;
-    (E.step === 4 ? step4 : E.step === 3 ? step3 : E.step === 2 ? step2 : step1)();
+    (E.step === 5 ? step5 : E.step === 4 ? step4 : E.step === 3 ? step3 : E.step === 2 ? step2 : step1)();
     if (keep && keep[0] === E.step) root.querySelector(".ye-bd").scrollTop = keep[1];
   }
 

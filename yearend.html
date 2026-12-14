@@ -100,6 +100,18 @@ body .wrap{max-width:none;padding:0;margin:0}
 .ye-mc span{font-size:12px;font-weight:700;white-space:nowrap}.ye-mc small{font-size:10px;color:#53647d}
 .ye-mc.e{border-style:dashed}.ye-mc.e span{color:#9aa8b9;font-weight:400}
 .ye .ye-mc select{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;font-size:16px}
+/* 시상 목록·정산 입력 줄 */
+.ye-list{padding:4px 6px}
+.ye-ln{display:flex;gap:5px;align-items:center;padding:3px 0;border-bottom:1px solid #eef2f7}
+.ye-ln .k{width:34px;flex:none;font-size:13px}.ye-ln b.nm{width:78px;flex:none;font-size:13px}
+.ye .ye-ln input.txt{flex:1;width:auto;padding:6px 7px;font-size:13px}.ye .ye-ln input.txt.nm{flex:0 0 30%}.ye .ye-ln input.txt.qty{flex:0 0 64px}
+.ye .ye-ln input.money{flex:0 0 96px;width:96px;padding:6px 7px}
+.ye-ln .ye-del{flex:none;padding:0 2px}
+.ye-total{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff7df;border-radius:10px;padding:9px 12px;margin-top:10px;font-weight:700;font-size:15px}
+.ye-pick{margin-bottom:8px}.ye-sum{margin:8px auto 12px;padding:8px 12px}
+.ye-pv{position:fixed;inset:0;z-index:30;background:#eef1f5;display:flex;flex-direction:column}
+.ye-pv .bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dbe2ec}.ye-pv .bar b{margin-right:auto}
+.ye-pv .pic{flex:1;overflow:auto;padding:10px;text-align:center}.ye-pv img{max-width:min(100%,720px);height:auto;box-shadow:0 2px 14px rgba(0,0,0,.15)}
 .ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
 /* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
 .ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
@@ -125,6 +137,6 @@ body .wrap{max-width:none;padding:0;margin:0}
 <script src="/exit.js?v=20261214a"></script>
 <script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
 <script src="/club.js?v=20261128a"></script>
-<script src="/yearend.js?v=20261215c"></script>
+<script src="/yearend.js?v=20261215d"></script>
 </body>
 </html>
