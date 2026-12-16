@@ -31,7 +31,7 @@
     SRV.busy = true; SRV.dirty = false; status("서버에 저장 중…");
     try {
       const r = await call("yearend_save", { year: SRV.year, version: SRV.version, data: payload() }, keepalive);
-      if (r.status === 200 && r.d.ok) { SRV.version = r.d.version; SRV.at = new Date().toISOString(); SRV.by = "나"; status(savedMsg()); }
+      if (r.status === 200 && r.d.ok) { SRV.version = r.d.version; SRV.at = new Date().toISOString(); SRV.by = "나"; status(savedMsg()); SRV.busy = false; return true; }
       else if (r.status === 409) { SRV.version = r.d.version || 0; applyServer(r.d.data); SRV.dirty = false; try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} toast("다른 운영진이 먼저 저장했어요. 최신 자료로 바꿨어요. 다시 입력해 주세요.", 5000); await pull(true); status(savedMsg()); draw(); }
       else if (r.status === 403) { SRV.canEdit = false; status(savedMsg()); toast(r.d.error || "운영진·관리자만 입력할 수 있어요.", 4200); draw(); }
       else { SRV.dirty = true; status("서버 저장 실패 · 잠시 뒤 다시 저장해요", true); SRV.timer = setTimeout(() => saveNow(), 8000); }
@@ -44,6 +44,26 @@
     if (!SRV.canEdit) return; // 보기 전용: 서버에는 저장하지 않음
     SRV.dirty = true; status("저장 대기…"); clearTimeout(SRV.timer); SRV.timer = setTimeout(() => saveNow(), 1200);
   };
+  /* 3~5단계 '저장': 지금 단계 내용을 바로 서버에 저장 */
+  async function saveStep() {
+    if (!SRV.canEdit) return toast("운영진·관리자만 저장할 수 있어요.");
+    try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {}
+    SRV.dirty = true; clearTimeout(SRV.timer); SRV.timer = 0;
+    while (SRV.busy) await new Promise((r) => setTimeout(r, 200));
+    if (await saveNow()) toast(`${E.step}단계 내용을 서버에 저장했어요.`);
+  }
+  /* 3단계 'Clear': 게임기록(점수)과 4단계 결과·5단계 정산 내용을 지움. 팀 구성·회원·1단계 시상 목록은 남김 */
+  async function clearGames() {
+    if (!SRV.canEdit) return toast("운영진·관리자만 지울 수 있어요.");
+    if (!confirm("서버에 저장된 게임 점수와 4단계(결과)·5단계(정산·보고) 내용을 모두 지울까요?\n팀 구성·회원 선택·1단계 시상 목록은 남아요. 지운 내용은 되돌릴 수 없어요.")) return;
+    const r = result();
+    E.scores = {}; E.orderSolo = []; E.mode = "solo";
+    r.teamRank = {}; r.soloRank = {};
+    r.awards.forEach((a) => { a.who = 0; a.note = ""; });
+    r.donate = [{ name: "", memo: "", amt: 0 }]; r.sponsor = [{ name: "", memo: "", qty: "" }];
+    r.income = [{ name: "참가비", memo: "", amt: 0 }]; r.expense = [{ name: "게임비", memo: "", amt: 0 }, { name: "락카비용", memo: "", amt: 0 }]; r.memo = "";
+    draw(); await saveStep(); toast("게임 점수와 결과·정산 내용을 지웠어요.", 3500);
+  }
   async function pull(quiet) { // 서버의 최신 자료 가져오기
     const r = await call("yearend_get", { year: SRV.year });
     if (r.status !== 200) throw new Error(r.d.error || "load");
@@ -251,7 +271,7 @@
     }
     frame(body, [
       btn(nr ? "이전" : "이전: 회원 변경", () => go(2)),
-      h("span", { class: "g" }, btn(nr ? "이미지" : "결과 이미지 저장", saveImage), btn("저장", () => { sortSolo(); persist(); draw(); toast("이 기기에 저장했어요."); }), btn(nr ? "결과" : "다음: 결과", () => { sortSolo(); go(4); }, "p")),
+      h("span", { class: "g" }, btn(nr ? "이미지" : "결과 이미지 저장", saveImage), btn("저장", () => { sortSolo(); saveStep(); draw(); }), btn("Clear", clearGames, "rs"), btn(nr ? "결과" : "다음: 결과", () => { sortSolo(); go(4); }, "p")),
     ]);
     update();
     fitRows();
@@ -386,7 +406,7 @@
     updTotal();
     frame(h("div", { class: "ye-grid ye-res", style: `--cols:${nr ? 1 : window.innerWidth >= 1000 ? 3 : 2}` }, teamSec, soloSec, etcSec), [
       btn("이전", () => go(3)), totalEl,
-      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "정산" : "다음: 정산·보고", () => go(5), "p")),
+      h("span", { class: "g" }, btn("저장", () => saveStep()), btn(nr ? "정산" : "다음: 정산·보고", () => go(5), "p")),
     ]);
   }
 
@@ -410,7 +430,7 @@
     upd();
     frame([grid, h("div", { class: "ye-total" }, line, bal), h("div", { class: "ye-sh" }, h("b", {}, "기타 내용")), memo], [
       btn("이전", () => go(4)),
-      h("span", { class: "g" }, btn("저장", () => { persist(); toast("이 기기에 저장했어요."); }), btn(nr ? "미리보기" : "보고 미리보기", previewReport), btn(nr ? "보고 JPG" : "결산 보고 JPG 만들기", saveReport, "p")),
+      h("span", { class: "g" }, btn("저장", () => saveStep()), btn(nr ? "미리보기" : "보고 미리보기", previewReport), btn(nr ? "보고 JPG" : "결산 보고 JPG 만들기", saveReport, "p")),
     ]);
   }
 
@@ -548,7 +568,7 @@
     wrap.querySelectorAll(".ye-bd input, .ye-bd textarea").forEach((e) => { e.readOnly = true; e.tabIndex = -1; });
     wrap.querySelectorAll(".ye-bd select").forEach((e) => (e.disabled = true));
     wrap.querySelectorAll(".ye-link, .ye-del, select.addrank, .ye-chips button").forEach((e) => (e.hidden = true));
-    wrap.querySelectorAll(".ye-ft button.b").forEach((b) => { const t = b.textContent; if (t === "Reset" || t === "새로 시작" || t === "저장") b.hidden = true; });
+    wrap.querySelectorAll(".ye-ft button.b").forEach((b) => { const t = b.textContent; if (t === "Reset" || t === "새로 시작" || t === "저장" || t === "Clear") b.hidden = true; });
   }
   setInterval(async () => { // 다른 운영진이 입력한 내용을 30초마다 반영(입력 중·저장 대기 중에는 건너뜀)
     if (document.hidden || SRV.dirty || SRV.busy || !members.length) return;
