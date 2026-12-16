@@ -187,7 +187,7 @@
           h("td", {}), cell((d) => [signed(d[k].dev, 0), cls(d[k].dev)]));
         const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, tight || nr ? "순위" : "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
           cell((d) => [d[k].rank == null ? "-" : d[k].rank + "위", ""]), h("td", {}));
-        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`, sumEl), lr),
+        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀(${f1(teamEver(t))})`, sumEl), lr),
           h("table", {}, head(cols), h("tbody", {}, rows, ta, dv, rk)));
       });
       if (nr) { // 휴대폰 세로: 팀 탭(1팀~6팀)으로 한 팀씩, 옆으로 밀어도 넘어감
@@ -321,14 +321,14 @@
     const rankSel = (manual, key, x, count, name) => { const v = manual[key] || 0; const e = sel([[0, x.aw && !v ? `${x.aw}위` : "자동"], ...Array.from({ length: count }, (_, i) => [i + 1, `${i + 1}위 지정`]), [-1, "제외"]], v, (nv) => { if (+nv) manual[key] = +nv; else delete manual[key]; persist(); draw(); }, `${name} 시상 순위`); e.className = "rank" + (v ? " set" : ""); return e; };
     const pz = (list, x) => (x.aw ? list[x.aw - 1] : null);
     const moneyCell = (list, x) => h("td", {}, x.aw ? prizeCell(list, x.aw - 1) : "-");
-    const teamSec = sec("팀전 순위", "시상금", tbl(["22%", "", "30%"], d.team.map((t) => h("tr", {}, h("td", {}, rankSel(r.teamRank, t.k, t, d.team.length, `${t.k + 1}팀`)), h("td", { class: "nm" }, `${t.k + 1}팀${goods(pz(r.team, t))}`, h("small", {}, teamNames(t)), h("small", { class: "dv" }, `평균에버 ${f1(teamEver(t))} · 편차 `, h("b", { class: cls(t.dev) }, signed(t.dev, 0)))), moneyCell(r.team, t)))));
+    const teamSec = sec("팀전 순위", "시상금", tbl(["22%", "", "30%"], d.team.map((t) => h("tr", {}, h("td", {}, rankSel(r.teamRank, t.k, t, d.team.length, `${t.k + 1}팀`)), h("td", { class: "nm" }, `${t.k + 1}팀(${f1(teamEver(t))})${goods(pz(r.team, t))}`, h("small", {}, teamNames(t)), h("small", { class: "dv" }, `에버 ${f1(t.avg)} · 편차 `, h("b", { class: cls(t.dev) }, signed(t.dev, 0)))), moneyCell(r.team, t)))));
     // 개인전: 1단계 시상 목록에 있는 순위만, 받는 회원은 자동(편차 순) 또는 직접 지정
-    const pickFor = (n, p) => { const v = p && r.soloRank[p.id] === n ? p.id : 0; const e = sel([[0, p && !v ? `자동: ${p.m.name}` : "자동"], ...d.players.map((x) => [x.id, x.m.name])], v, (nv) => { Object.keys(r.soloRank).forEach((id) => { if (r.soloRank[id] === n) delete r.soloRank[id]; }); if (+nv) r.soloRank[+nv] = n; persist(); draw(); }, `${n}위 받는 회원`); e.className = "rank" + (v ? " set" : ""); return e; };
+    const pickFor = (n, p) => { const v = p && r.soloRank[p.id] === n ? p.id : 0; const e = sel([[0, p && !v ? `자동: ${label(p.m)}` : "자동"], ...d.players.map((x) => [x.id, label(x.m)])], v, (nv) => { Object.keys(r.soloRank).forEach((id) => { if (r.soloRank[id] === n) delete r.soloRank[id]; }); if (+nv) r.soloRank[+nv] = n; persist(); draw(); }, `${n}위 받는 회원`); e.className = "rank" + (v ? " set" : ""); return e; };
     const excluded = d.players.filter((p) => r.soloRank[p.id] === -1);
     const exSel = sel([[0, "+ 시상 제외 회원"], ...d.players.filter((p) => r.soloRank[p.id] !== -1).map((p) => [p.id, p.m.name])], 0, (v) => { if (+v) r.soloRank[+v] = -1; persist(); draw(); }, "시상 제외 회원");
     exSel.className = "addrank";
     const soloSec = sec("개인전 시상", "시상금", tbl(["16%", "", "32%"], d.soloList.map(({ z, p }) => h("tr", {}, h("td", {}, `${z.rank}위`),
-        h("td", { class: "nm" }, pickFor(z.rank, p), h("small", { class: "dv" }, p ? `평균에버 ${p.m.ever.toFixed(1)} · 편차 ` : "해당 없음", p ? h("b", { class: cls(p.dev) }, signed(p.dev, 0)) : null, z.goods ? ` · ${z.goods}` : "")),
+        h("td", { class: "nm" }, pickFor(z.rank, p), h("small", { class: "dv" }, p ? `에버 ${f1(p.avg)} · 편차 ` : "해당 없음", p ? h("b", { class: cls(p.dev) }, signed(p.dev, 0)) : null, z.goods ? ` · ${z.goods}` : "")),
         h("td", {}, p ? money(z, "amt", updTotal) : "-")))),
       exSel, excluded.length ? h("div", { class: "ye-chips" }, excluded.map((p) => h("button", { type: "button", onclick: () => { delete r.soloRank[p.id]; persist(); draw(); } }, `제외: ${p.m.name} ✕`))) : null);
     const awardRows = d.awards.map(({ a, au }) => {
