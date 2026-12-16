@@ -1,6 +1,7 @@
 /* 연말결산 이벤트: 1) 팀 수·팀원 수 → 2) 팀별 회원 선택 → 3) 대진표·점수 입력(개인전/팀전)
    - 회원명·1년 누적에버는 클럽 서버 자료(조회 전용)에서 가져와요.
-   - 입력한 팀·점수는 이 기기에만 저장해요(localStorage). 클럽 게임기록에는 섞이지 않아요.
+   - 입력한 팀·시상·점수·정산은 홈페이지 서버(yearend_events, 연도별)에 저장해요. 입력·저장은 운영진·관리자만, 다른 회원은 보기만.
+     이 기기 localStorage 는 잠깐 보관용(서버 저장 전·연결 끊김 대비). 클럽 게임기록에는 섞이지 않아요.
    - 순위: 에버 편차가 큰 순서. 편차 = 당일 게임 평균 − 평균에버 (개인은 본인, 팀은 팀원 전체). */
 (function () {
   const root = document.getElementById("ye");
@@ -9,7 +10,49 @@
   const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: {} });
   let E = blank();
   try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.picks) E = Object.assign(blank(), v); } catch {}
-  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} };
+  /* ---------- 서버 저장(홈페이지 club 함수: yearend_get / yearend_save) ---------- */
+  const SRV = { year: new Date().getFullYear(), version: 0, canEdit: false, by: "", at: null, dirty: false, timer: 0, busy: false, msg: "불러오는 중", err: false };
+  const VIEW = ["step", "mode", "tab"]; // 화면 위치는 사람마다 따로(서버 자료로 덮지 않음)
+  const tok = () => { try { return localStorage.getItem("authToken") || ""; } catch { return ""; } };
+  async function call(action, extra = {}, keepalive = false) {
+    const r = await fetch(fn("club"), { method: "POST", headers, body: JSON.stringify({ token: tok(), action, ...extra }), keepalive });
+    return { status: r.status, d: await r.json().catch(() => ({})) };
+  }
+  const hhmm = (t) => { if (!t) return ""; const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  function status(msg, err = false) { SRV.msg = msg; SRV.err = err; const e = document.getElementById("yeSrv"); if (e) { e.textContent = msg; e.classList.toggle("err", err); } }
+  const savedMsg = () => (SRV.canEdit ? `서버 저장됨${SRV.at ? " " + hhmm(SRV.at) : ""}${SRV.by ? " · " + SRV.by : ""}` : `보기 전용 (입력: 운영진·관리자)${SRV.at ? " · " + hhmm(SRV.at) + " 저장분" : ""}`);
+  function applyServer(data) { // 서버 자료로 바꾸되 내 화면 위치는 유지
+    const keep = {}; VIEW.forEach((k) => (keep[k] = E[k]));
+    E = Object.assign(blank(), data || {}); VIEW.forEach((k) => { if (keep[k] != null) E[k] = keep[k]; });
+  }
+  const payload = () => { const o = JSON.parse(JSON.stringify(E)); return o; };
+  async function saveNow(keepalive = false) {
+    clearTimeout(SRV.timer); if (!SRV.canEdit || !SRV.dirty || SRV.busy) return;
+    SRV.busy = true; SRV.dirty = false; status("서버에 저장 중…");
+    try {
+      const r = await call("yearend_save", { year: SRV.year, version: SRV.version, data: payload() }, keepalive);
+      if (r.status === 200 && r.d.ok) { SRV.version = r.d.version; SRV.at = new Date().toISOString(); SRV.by = "나"; status(savedMsg()); }
+      else if (r.status === 409) { SRV.version = r.d.version || 0; applyServer(r.d.data); SRV.dirty = false; try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} toast("다른 운영진이 먼저 저장했어요. 최신 자료로 바꿨어요. 다시 입력해 주세요.", 5000); await pull(true); status(savedMsg()); draw(); }
+      else if (r.status === 403) { SRV.canEdit = false; status(savedMsg()); toast(r.d.error || "운영진·관리자만 입력할 수 있어요.", 4200); draw(); }
+      else { SRV.dirty = true; status("서버 저장 실패 · 잠시 뒤 다시 저장해요", true); SRV.timer = setTimeout(() => saveNow(), 8000); }
+    } catch { SRV.dirty = true; status("연결 끊김 · 이 기기에 보관 중, 다시 연결되면 저장해요", true); SRV.timer = setTimeout(() => saveNow(), 8000); }
+    SRV.busy = false;
+    if (SRV.dirty && !SRV.timer) SRV.timer = setTimeout(() => saveNow(), 1500);
+  }
+  const persist = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {}
+    if (!SRV.canEdit) return; // 보기 전용: 서버에는 저장하지 않음
+    SRV.dirty = true; status("저장 대기…"); clearTimeout(SRV.timer); SRV.timer = setTimeout(() => saveNow(), 1200);
+  };
+  async function pull(quiet) { // 서버의 최신 자료 가져오기
+    const r = await call("yearend_get", { year: SRV.year });
+    if (r.status !== 200) throw new Error(r.d.error || "load");
+    SRV.canEdit = !!r.d.canEdit; SRV.by = r.d.updated_by || ""; SRV.at = r.d.updated_at;
+    const changed = r.d.version !== SRV.version; SRV.version = r.d.version || 0;
+    return { data: r.d.data, changed };
+  }
+  window.addEventListener("pagehide", () => { if (SRV.dirty) saveNow(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && SRV.dirty) saveNow(true); });
   let members = [], byId = new Map(), everYear = 0;
 
   const narrow = () => window.innerWidth < 700 || window.innerHeight > window.innerWidth * 1.15;
@@ -84,9 +127,10 @@
     if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
     const wrap = h("div", { class: "ye" + (narrow() ? " narrow" : "") },
-      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", {}, `${everYear}년 누적에버`), h("button", { type: "button", class: "x", onclick: () => location.assign("/") }, "닫기")),
+      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", { class: "yr" }, `${everYear}년 누적에버`), h("span", { id: "yeSrv", class: "srv" + (SRV.err ? " err" : "") }, SRV.msg), h("button", { type: "button", class: "x", onclick: () => location.assign("/") }, "닫기")),
       st, bd, h("div", { class: "ye-ft" }, foot));
     root.textContent = ""; root.append(wrap);
+    if (!SRV.canEdit) queueMicrotask(() => readOnly(wrap));
     return bd;
   }
 
@@ -498,6 +542,19 @@
     if (await download(tablesCanvas(E.mode), `연말결산_${E.mode === "solo" ? "개인전" : "팀전"}_${todayStr()}.png`, "image/png")) toast("결과 이미지를 저장했어요.");
   }
 
+  /* 보기 전용(일반 회원): 입력칸·선택칸을 잠그고 바꾸는 단추는 숨김. 단계 이동·개인전/팀전 보기·이미지 저장은 그대로 */
+  function readOnly(wrap) {
+    wrap.classList.add("ro");
+    wrap.querySelectorAll(".ye-bd input, .ye-bd textarea").forEach((e) => { e.readOnly = true; e.tabIndex = -1; });
+    wrap.querySelectorAll(".ye-bd select").forEach((e) => (e.disabled = true));
+    wrap.querySelectorAll(".ye-link, .ye-del, select.addrank, .ye-chips button").forEach((e) => (e.hidden = true));
+    wrap.querySelectorAll(".ye-ft button.b").forEach((b) => { const t = b.textContent; if (t === "Reset" || t === "새로 시작" || t === "저장") b.hidden = true; });
+  }
+  setInterval(async () => { // 다른 운영진이 입력한 내용을 30초마다 반영(입력 중·저장 대기 중에는 건너뜀)
+    if (document.hidden || SRV.dirty || SRV.busy || !members.length) return;
+    const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    try { const p = await pull(); if (p.changed && p.data) { applyServer(p.data); try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} draw(); } else status(savedMsg()); } catch {}
+  }, 30000);
   function draw() {
     const sc = root.querySelector(".ye-bd"), keep = sc ? [E.step, sc.scrollTop] : null;
     if (E.step > 1) fitPicks();
@@ -515,8 +572,15 @@
 
   // 로그인 직후 서버 시각 차이 등으로 한 번 실패하면 잠시 뒤 다시 불러와요
   const retry = (p) => p.catch((e) => new Promise((r) => setTimeout(r, 2500)).then(() => { if (typeof albumBoxBoot !== "function") throw e; return albumBoxBoot(); }));
-  retry(window.__albumData).then(() => {
+  retry(window.__albumData).then(async () => {
     loadMembers(); shape = shapeNow();
+    try {
+      const p = await pull();
+      if (p.data) applyServer(p.data); // 서버 자료가 기준
+      else if (SRV.canEdit && E.picks && E.picks.some((t) => t && t.some(Boolean))) { SRV.dirty = true; SRV.timer = setTimeout(() => saveNow(), 500); } // 이 기기에만 있던 입력을 서버로 옮김(처음 한 번)
+      else if (!SRV.canEdit) { const k = {}; VIEW.forEach((x) => (k[x] = E[x])); E = Object.assign(blank(), k); }
+      status(SRV.dirty ? "이 기기 자료를 서버로 옮기는 중…" : savedMsg());
+    } catch { SRV.canEdit = false; status("서버에 연결하지 못했어요 · 보기 전용", true); }
     if (E.step > 1) fitPicks();
     draw();
   }).catch(() => {
