@@ -20,11 +20,14 @@
 
   function loadMembers() {
     const thisYear = new Date().getFullYear();
-    // 1년 누적에버: 기록이 있는 가장 최근 해(새해 초에는 지난해)의 전 게임 평균, 기록이 없으면 기준에버
+    // 기준 평균에버 = 기록조회 '순위표'의 누적 에버(그 해 전 게임 평균, 재가입 회원은 재가입일부터) — 기록이 있는 가장 최근 해(새해 초에는 지난해). 기록이 없으면 기준에버
     everYear = S.games.reduce((y, g) => { const gy = +String(g.gameDate).slice(0, 4); return gy <= thisYear && gy > y ? gy : y; }, 0) || thisYear;
-    const acc = new Map();
-    S.games.filter((g) => +String(g.gameDate).slice(0, 4) === everYear).forEach((g) => { [g.s1, g.s2, g.s3, g.s4].forEach((v) => { if (v > 0) { if (!acc.has(g.memberId)) acc.set(g.memberId, []); acc.get(g.memberId).push(v); } }); });
-    members = Svc.getMembers().filter((m) => !Svc.isWithdrawn(m)).map((m) => { const l = acc.get(m.memberId); return { id: m.memberId, name: m.name, ever: l && l.length ? Math.round(sum(l) / l.length * 10) / 10 : m.currentBaseAverage > 0 ? m.currentBaseAverage : 0 }; })
+    const acc = new Map(), mm = new Map(Svc.getMembers().map((m) => [m.memberId, m]));
+    S.games.filter((g) => +String(g.gameDate).slice(0, 4) === everYear).forEach((g) => {
+      const m = mm.get(g.memberId); if (!m || (m.rejoinDate && g.gameDate < m.rejoinDate)) return; // 순위표와 같은 기준
+      const a = acc.get(g.memberId) || { t: 0, n: 0 }; [g.s1, g.s2, g.s3, g.s4].forEach((v) => { if (v > 0) { a.t += v; a.n++; } }); acc.set(g.memberId, a);
+    });
+    members = Svc.getMembers().filter((m) => !Svc.isWithdrawn(m)).map((m) => { const a = acc.get(m.memberId); return { id: m.memberId, name: m.name, ever: a && a.n ? a.t / a.n : m.currentBaseAverage > 0 ? m.currentBaseAverage : 0 }; })
       .sort((a, b) => b.ever - a.ever || a.name.localeCompare(b.name, "ko"));
     byId = new Map(members.map((m) => [m.id, m]));
   }
@@ -176,18 +179,17 @@
     } else {
       const list = teams(), tight = !nr && window.innerWidth < 1400; // 3열이 좁으면 글자·칸을 줄이고 에버는 이름 아래에
       const cards = list.map((t, k) => {
-        const sumEl = h("small", {}); live.push((d) => (sumEl.textContent = `Total : ${d[k].total == null ? "-" : won(d[k].total)} / Avg : ${f1(d[k].avg)}`));
-        const lr = h("span", { class: "ye-lr" }); live.push((d) => (lr.textContent = `${tight ? "Rank" : "Last Rank"} : ${d[k].rank == null ? "-" : d[k].rank + "위"}`));
+                const lr = h("span", { class: "ye-lr" }); live.push((d) => (lr.textContent = `${tight ? "Rank" : "Last Rank"} : ${d[k].rank == null ? "-" : d[k].rank + "위"}`));
         const cols = [["회원명", tight ? "20%" : nr ? "22%" : "28%"], ...games, ["Total", tight ? "15%" : nr ? "13%" : "12%"], ["Avg", nr || tight ? "13%" : "12%"]];
         const rows = t.ps.map((p, i) => h("tr", {}, tight ? h("td", { class: "nm" }, p.m.name, h("small", {}, `(${p.m.ever.toFixed(1)})`)) : nameCell(p.m), GAMES.map((g) => input(p.id, g)),
           cell((d) => [d[k].ps[i].total == null ? "-" : String(d[k].ps[i].total), ""]), cell((d) => [f1(d[k].ps[i].avg), ""])));
-        const ta = h("tr", { class: "ta" }, h("td", { class: "nm" }, "T_Avg"), GAMES.map((g) => cell((d) => [f1(d[k].game[g].avg), ""])),
+        const ta = h("tr", { class: "ta" }, h("td", { class: "nm" }, nr || tight ? ["T_Avg", h("small", {}, `(${f1(teamEver(t))})`)] : `T_Avg(${f1(teamEver(t))})`), GAMES.map((g) => cell((d) => [f1(d[k].game[g].avg), ""])),
           cell((d) => [d[k].total == null ? "-" : won(d[k].total), ""]), cell((d) => [f1(d[k].avg), ""]));
         const dv = h("tr", { class: "dv" }, h("td", { class: "nm" }, tight ? "편차" : "에버 편차"), GAMES.map((g) => cell((d) => [signed(d[k].game[g].dev), cls(d[k].game[g].dev)])),
           h("td", {}), cell((d) => [signed(d[k].dev, 0), cls(d[k].dev)]));
         const rk = h("tr", { class: "rk" }, h("td", { class: "nm" }, tight || nr ? "순위" : "Ranking"), GAMES.map((g) => cell((d) => [d[k].gameRank[g] == null ? "-" : d[k].gameRank[g] + "위", ""])),
           cell((d) => [d[k].rank == null ? "-" : d[k].rank + "위", ""]), h("td", {}));
-        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀(${f1(teamEver(t))})`, sumEl), lr),
+        return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀(${f1(teamEver(t))})`), lr),
           h("table", {}, head(cols), h("tbody", {}, rows, ta, dv, rk)));
       });
       if (nr) { // 휴대폰 세로: 팀 탭(1팀~6팀)으로 한 팀씩, 옆으로 밀어도 넘어감
@@ -462,10 +464,10 @@
       return [{ title: "개인전 순위", cols: [["순위", 70], ["회원명", 160], ["팀", 70], ["평균에버", 110], ["1G", 76], ["2G", 76], ["3G", 76], ["4G", 76], ["Total", 90], ["Avg", 90], ["에버 편차", 110]],
         rows: l.map((p) => ({ fill: p.rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][p.rank - 1] : null, v: [p.rank == null ? "-" : p.rank, p.m.name, `${p.team + 1}팀`, p.m.ever.toFixed(1), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg), signed(p.dev, 0)] })) }];
     }
-    return teams().map((t) => ({ title: `${t.k + 1}팀   Total : ${t.total == null ? "-" : won(t.total)} / Avg : ${f1(t.avg)}   에버 편차 ${signed(t.dev, 0)}   Last Rank : ${t.rank == null ? "-" : t.rank + "위"}`,
+    return teams().map((t) => ({ title: `${t.k + 1}팀(${f1(teamEver(t))})   에버 편차 ${signed(t.dev, 0)}   Last Rank : ${t.rank == null ? "-" : t.rank + "위"}`,
       cols: [["회원명", 320], ["1G", 100], ["2G", 100], ["3G", 100], ["4G", 100], ["Total", 120], ["Avg", 110]],
       rows: [...t.ps.map((p) => ({ v: [label(p.m), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg)] })),
-        { fill: "#f3f7fd", v: ["T_Avg", ...t.game.map((g) => f1(g.avg)), t.total == null ? "-" : won(t.total), f1(t.avg)] },
+        { fill: "#f3f7fd", v: [`T_Avg(${f1(teamEver(t))})`, ...t.game.map((g) => f1(g.avg)), t.total == null ? "-" : won(t.total), f1(t.avg)] },
         { v: ["에버 편차", ...t.game.map((g) => signed(g.dev)), "", signed(t.dev, 0)] },
         { fill: "#fff7df", v: ["Ranking", ...t.gameRank.map((r) => (r == null ? "-" : r + "위")), t.rank == null ? "-" : t.rank + "위", ""] }] }));
   }
