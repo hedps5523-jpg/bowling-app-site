@@ -135,6 +135,13 @@ body .wrap{max-width:none;padding:0;margin:0}
 .ye.narrow .ye-tb .yr{display:none}
 .ye.ro .ye-bd input[readonly],.ye.ro .ye-bd textarea[readonly]{background:#f6f8fb;border-style:dashed}
 .ye.ro .ye-bd select:disabled{opacity:1;color:#1c2c4a;background:#f6f8fb}
+/* 단계 탭(눌러서 이동) */
+.ye-st button.ye-tab{border:0;border-radius:20px;padding:5px 12px;background:#eef2f7;color:#53647d;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ye-st button.ye-tab:hover{background:#dde6f2}
+.ye-st button.ye-tab.on{background:#2563c9;color:#fff;font-weight:700;cursor:default}
+.ye-st button.ye-tab.off{opacity:.45;cursor:not-allowed}
+.ye.narrow .ye-st button.ye-tab{padding:4px 9px;font-size:12px}
+.ye.fit .ye-st button.ye-tab{padding:2px 10px;font-size:12px}
 .ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
 /* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
 .ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
@@ -160,6 +167,6 @@ body .wrap{max-width:none;padding:0;margin:0}
 <script src="/exit.js?v=20261214a"></script>
 <script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
 <script src="/club.js?v=20261128a"></script>
-<script src="/yearend.js?v=20261216g"></script>
+<script src="/yearend.js?v=20261216h"></script>
 </body>
 </html>

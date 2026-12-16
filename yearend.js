@@ -143,7 +143,11 @@
 
   function frame(body, foot) {
     const names = narrow() ? ["시상", "회원", "점수", "결과", "정산"].map((t, i) => (E.step === i + 1 ? `${i + 1} ${t}` : `${i + 1}`)) : ["1 팀·시상", "2 회원 선택", "3 대진표·점수 입력", "4 결과", "5 정산·보고"]; // 세로: 지금 단계만 이름까지
-    const st = h("div", { class: "ye-st" }, names.map((t, i) => h("span", { class: E.step === i + 1 ? "on" : "" }, t)));
+    // 단계 탭: 누르면 그 단계로(3~5단계는 팀마다 회원이 1명 이상 있어야 열림)
+    const can = (n) => n <= 2 || ready();
+    const st = h("div", { class: "ye-st" }, names.map((t, i) => { const n = i + 1, ok = can(n);
+      return h("button", { type: "button", class: "ye-tab" + (E.step === n ? " on" : "") + (ok ? "" : " off"), "aria-current": E.step === n ? "step" : null, title: ok ? `${n}단계로 이동` : "2단계에서 팀마다 회원을 1명 이상 고르면 열려요",
+        onclick: () => { if (E.step === n) return; if (!ok) return toast("2단계에서 팀마다 회원을 1명 이상 고르면 열려요."); if (n === 3 || n === 4) sortSolo(); if (n > 1) fitPicks(); go(n); } }, t); }));
     if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
     const wrap = h("div", { class: "ye" + (narrow() ? " narrow" : "") },
