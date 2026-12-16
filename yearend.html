@@ -120,6 +120,12 @@ body .wrap{max-width:none;padding:0;margin:0}
 .ye select.rank.set{border-color:#2563c9;color:#1a56c4;background:#e8f1ff}
 .ye-res td.nm small.dv{color:#53647d}
 .ye-pv figure{margin:0 0 16px}.ye-pv figcaption{font-weight:700;font-size:14px;margin:0 0 6px}
+.ye select.addrank{display:block;width:100%;margin:5px 0;padding:6px;font-size:13px;color:#2563c9;border-style:dashed}
+.ye-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.ye-chips button{border:1px solid #cbd5e3;background:#f3f5fa;border-radius:20px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+/* T_Avg·편차 줄(nnn.n)은 좁은 칸에서도 잘리지 않게 글자를 조금 줄임 */
+.ye .ye-grid.tight tr.ta td,.ye .ye-grid.tight tr.dv td,.ye.narrow tr.ta td,.ye.narrow tr.dv td{font-size:11px;letter-spacing:-.4px}
+.ye .ye-grid.tight td:nth-child(n+6){font-size:12px;letter-spacing:-.4px}
+.ye .ye-grid.tight tr.ta td.nm,.ye .ye-grid.tight tr.dv td.nm{letter-spacing:-.2px}
 .ye-msg{padding:40px 16px;text-align:center;color:#6b7b93}
 /* 휴대폰 세로: 글자·여백을 줄여 한 화면에 */
 .ye.narrow .ye-tb{padding:8px 10px}.ye.narrow .ye-tb b{font-size:16px}
@@ -145,6 +151,6 @@ body .wrap{max-width:none;padding:0;margin:0}
 <script src="/exit.js?v=20261214a"></script>
 <script>window.CLUB_VIEW_ONLY = true; window.ALBUM_BOX = true; /* 화면 없이 클럽 자료(조회 전용)만 불러와요 */</script>
 <script src="/club.js?v=20261128a"></script>
-<script src="/yearend.js?v=20261215f"></script>
+<script src="/yearend.js?v=20261216a"></script>
 </body>
 </html>
