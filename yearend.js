@@ -405,10 +405,10 @@
       rows.forEach((o) => line(o.v, o.hh, o.fill, "#1c2c4a", false));
       return cy;
     };
-    const L = column(PAD, "팀전 시상", `${won(d.teamPrize)}원`, [["순위", 52], ["팀 (팀원)", 210], ["평균에버", 84], ["편차", 80], ["시상금", 92]],
-      d.team.map((t) => { const p = t.aw ? r.team[t.aw - 1] : null; return { hh: 66, fill: medal(t.aw), v: [rk(t.aw), [`${t.k + 1}팀${p && p.goods ? " · " + p.goods : ""}`, teamNames(t)], f1(teamEver(t)), signed(t.dev, 0), am(p)] }; }));
-    const R = column(PAD + CW + GAP, "개인전 시상", `${won(d.soloPrize)}원`, [["순위", 52], ["회원명", 186], ["평균에버", 92], ["편차", 90], ["시상금", 100]],
-      d.soloList.map(({ z, p }) => { const nm2 = p ? `${p.m.name} (${p.team + 1}팀)` : "-"; return { hh: z.goods ? 62 : 44, fill: medal(z.rank), v: [z.rank, z.goods ? [nm2, z.goods] : nm2, p ? p.m.ever.toFixed(1) : "-", p ? signed(p.dev, 0) : "-", p ? am(z) : "-"] }; }));
+    const L = column(PAD, "팀전 시상", `${won(d.teamPrize)}원`, [["순위", 52], ["팀 (팀원)", 210], ["에버", 84], ["편차", 80], ["시상금", 92]], // 팀명(팀 평균에버), 에버 = 당일 팀 평균
+      d.team.map((t) => { const p = t.aw ? r.team[t.aw - 1] : null; return { hh: 66, fill: medal(t.aw), v: [rk(t.aw), [`${t.k + 1}팀(${f1(teamEver(t))})${p && p.goods ? " · " + p.goods : ""}`, teamNames(t)], f1(t.avg), signed(t.dev, 0), am(p)] }; }));
+    const R = column(PAD + CW + GAP, "개인전 시상", `${won(d.soloPrize)}원`, [["순위", 52], ["회원명", 186], ["에버", 92], ["편차", 90], ["시상금", 100]], // 회원명(평균에버), 에버 = 당일 평균
+      d.soloList.map(({ z, p }) => { const nm2 = p ? `${p.m.name}(${p.m.ever.toFixed(1)})` : "-"; return { hh: z.goods ? 62 : 44, fill: medal(z.rank), v: [z.rank, z.goods ? [nm2, z.goods] : nm2, p ? f1(p.avg) : "-", p ? signed(p.dev, 0) : "-", p ? am(z) : "-"] }; }));
     y = Math.max(L, R) + 30;
     const aw = d.awards.filter((w) => w.name || w.note || w.a.prize || w.a.goods);
     if (aw.length) { title("그 외 시상", `${won(d.etcPrize)}원`); table([["시상", 250], ["회원 / 내용", 410], ["상품", 230], ["시상금", 190]], aw.map((w) => ({ v: [w.a.name || "시상", [w.name, w.note].filter(Boolean).join(" ") || "-", w.a.goods || "-", mn(w.a.prize)] }))); }
