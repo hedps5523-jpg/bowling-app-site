@@ -277,7 +277,7 @@ function renderAlbumCascade(box, tree, pick, opts = {}) { // opts.noInit: 처음
   const sync3 = () => { b3.hidden = s3.hidden; const o = s3.options[s3.selectedIndex]; b3.textContent = o ? o.textContent : ""; };
   b3.onclick = (e) => { e.stopPropagation(); openList3(); };
   tree.forEach((g, i) => s1.append(h("option", { value: String(i) }, g.g)));
-  const fill2 = () => { const g = tree[+s1.value]; s2.textContent = ""; g.items.forEach(([k, l]) => s2.append(h("option", { value: "k:" + k }, l))); g.subs.forEach((s, j) => s2.append(h("option", { value: "s:" + j }, `${s.name} ▸ ${s.items.length}${s.unit}`))); };
+  const fill2 = () => { const g = tree[+s1.value]; s2.textContent = ""; g.items.forEach(([k, l]) => s2.append(h("option", { value: "k:" + k }, l))); g.subs.forEach((s, j) => s2.append(h("option", { value: "s:" + j }, s.mid || `${s.name} ▸ ${s.items.length}${s.unit}`))); };
   const fill3 = () => { const v = s2.value, g = tree[+s1.value]; s3.textContent = ""; if (v.startsWith("s:")) { g.subs[+v.slice(2)].items.forEach(([k, l]) => s3.append(h("option", { value: k }, l))); s3.hidden = false; } else s3.hidden = true; };
   const save = () => { try { localStorage.setItem("albCascade", JSON.stringify([s1.value, s2.value, s3.hidden ? "" : s3.value])); } catch {} };
   const fire = () => { const v = s2.value, k = v.startsWith("k:") ? v.slice(2) : s3.value; save(); if (k) pick(k); };

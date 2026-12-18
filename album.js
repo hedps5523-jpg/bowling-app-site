@@ -712,8 +712,8 @@ addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
       const qs = [1, 2, 3, 4].map((q) => L(`q@${q}`)).filter(Boolean); // 분기에버 소분류: 1분기~(진행중인) 이번 분기
       const months = [...new Set(ledgerAll().map((l) => mn(l.date)))].sort((a, b) => b - a).map((m) => [`lm@${m}`, `${m}월 상세`]);
       return [
-        { g: "기록현황", items: [L("meet"), L("rank")].filter(Boolean), subs: [ms.length ? { name: "모임기록 (일자별)", unit: "회", items: ms } : null, qs.length ? { name: "분기에버", unit: "개", items: qs } : null].filter(Boolean) },
-        { g: "장부현황", items: [L("annual"), L("summary")].filter(Boolean), subs: months.length ? [{ name: "월별 상세", unit: "개월", items: months }] : [] },
+        { g: "기록현황", items: [L("meet"), L("rank")].filter(Boolean), subs: [ms.length ? { name: "모임기록 (일자별)", mid: `모임기록-${ms.length}회`, unit: "회", items: ms } : null, qs.length ? { name: "분기에버", unit: "개", items: qs } : null].filter(Boolean) },
+        { g: "장부현황", items: [L("annual"), L("summary")].filter(Boolean), subs: months.length ? [{ name: "월별 상세", mid: "월별상세", unit: "개월", items: months }] : [] },
         { g: "회비현황", items: [L("fee")].filter(Boolean), subs: [] },
         { g: "락카현황", items: [L("locker")].filter(Boolean), subs: [] },
         { g: "회원현황", items: [L("member"), L("contact")].filter(Boolean), subs: [] },
