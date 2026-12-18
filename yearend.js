@@ -6,8 +6,10 @@
 (function () {
   const root = document.getElementById("ye");
   const KEY = "yearendEvent";
-  const MIN = 2, MAX = 6, GAMES = [0, 1, 2, 3];
-  const blank = () => ({ step: 1, teams: 4, size: 3, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: {} });
+  const MIN = 2, MAX = 6;
+  let GAMES = [0, 1, 2, 3]; // 1단계 '게임 수'에 맞춰 바뀜(syncGames)
+  const syncGames = () => { const n = Math.min(6, Math.max(1, +E.games || 4)); if (GAMES.length !== n) GAMES = Array.from({ length: n }, (_, i) => i); };
+  const blank = () => ({ step: 1, teams: 4, size: 3, games: 4, picks: [], scores: {}, mode: "solo", orderSolo: [], tab: 0, result: {} });
   let E = blank();
   try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v && v.picks) E = Object.assign(blank(), v); } catch {}
   /* ---------- 서버 저장(홈페이지 club 함수: yearend_get / yearend_save) ---------- */
@@ -31,17 +33,21 @@
     SRV.busy = true; SRV.dirty = false; status("서버에 저장 중…");
     try {
       const r = await call("yearend_save", { year: SRV.year, version: SRV.version, data: payload() }, keepalive);
-      if (r.status === 200 && r.d.ok) { SRV.version = r.d.version; SRV.at = new Date().toISOString(); SRV.by = "나"; status(savedMsg()); SRV.busy = false; return true; }
-      else if (r.status === 409) { SRV.version = r.d.version || 0; applyServer(r.d.data); SRV.dirty = false; try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} toast("다른 운영진이 먼저 저장했어요. 최신 자료로 바꿨어요. 다시 입력해 주세요.", 5000); await pull(true); status(savedMsg()); draw(); }
+      if (r.status === 200 && r.d.ok) { SRV.version = r.d.version; SRV.at = new Date().toISOString(); SRV.by = "나"; setPend(false); status(savedMsg()); SRV.busy = false; return true; }
+      else if (r.status === 409) { SRV.version = r.d.version || 0; applyServer(r.d.data); SRV.dirty = false; setPend(false); try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} toast("다른 운영진이 먼저 저장했어요. 최신 자료로 바꿨어요. 다시 입력해 주세요.", 5000); await pull(true); status(savedMsg()); draw(); }
       else if (r.status === 403) { SRV.canEdit = false; status(savedMsg()); toast(r.d.error || "운영진·관리자만 입력할 수 있어요.", 4200); draw(); }
       else { SRV.dirty = true; status("서버 저장 실패 · 잠시 뒤 다시 저장해요", true); SRV.timer = setTimeout(() => saveNow(), 8000); }
     } catch { SRV.dirty = true; status("연결 끊김 · 이 기기에 보관 중, 다시 연결되면 저장해요", true); SRV.timer = setTimeout(() => saveNow(), 8000); }
     SRV.busy = false;
     if (SRV.dirty && !SRV.timer) SRV.timer = setTimeout(() => saveNow(), 1500);
   }
+  const PEND = KEY + ":pend"; // 3~5단계에서 서버에 아직 저장하지 않은 내용이 있음(값 = 기준 서버 버전)
+  const setPend = (on) => { SRV.pend = on; try { on ? localStorage.setItem(PEND, String(SRV.version)) : localStorage.removeItem(PEND); } catch {} };
+  const pendMsg = "이 기기에 임시 저장됨 · '저장'을 눌러야 서버에 저장돼요";
   const persist = () => {
     try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {}
     if (!SRV.canEdit) return; // 보기 전용: 서버에는 저장하지 않음
+    if (E.step >= 3) { setPend(true); status(pendMsg); return; } // 3~5단계는 단계별 '저장'을 누를 때만 서버로
     SRV.dirty = true; status("저장 대기…"); clearTimeout(SRV.timer); SRV.timer = setTimeout(() => saveNow(), 1200);
   };
   /* 3~5단계 '저장': 지금 단계 내용을 바로 서버에 저장 */
@@ -151,7 +157,7 @@
     if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
     const wrap = h("div", { class: "ye" + (narrow() ? " narrow" : "") },
-      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", { class: "yr" }, `${everYear}년 누적에버`), h("span", { id: "yeSrv", class: "srv" + (SRV.err ? " err" : "") }, SRV.msg), h("button", { type: "button", class: "x", onclick: () => location.assign("/") }, "닫기")),
+      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", { class: "yr" }, `${everYear}년 누적에버`), h("span", { id: "yeSrv", class: "srv" + (SRV.err ? " err" : "") }, SRV.msg), h("button", { type: "button", class: "x", onclick: () => { if (SRV.pend && !confirm("서버에 저장하지 않은 3~5단계 입력이 있어요(이 기기에는 남아 있어요). 그래도 닫을까요?")) return; location.assign("/"); } }, "닫기")),
       st, bd, h("div", { class: "ye-ft" }, foot));
     root.textContent = ""; root.append(wrap);
     if (!SRV.canEdit) queueMicrotask(() => readOnly(wrap));
@@ -163,25 +169,43 @@
     frame([
       h("div", { class: "ye-pick" },
         h("label", {}, "팀 수", sel(range("팀"), E.teams, (v) => { E.teams = +v; E.orderSolo = []; persist(); draw(); }, "팀 수")),
-        h("label", {}, "팀원 수", sel(range("명"), E.size, (v) => { E.size = +v; E.orderSolo = []; persist(); draw(); }, "팀원 수"))),
-      h("div", { class: "ye-sum" }, `${E.teams}팀 × ${E.size}명 = ${need}명`, h("small", {}, short ? `활동 회원은 ${members.length}명이에요. 일부 팀은 팀원 수를 다 채우지 않고 진행할 수 있어요.` : `활동 회원 ${members.length}명`)),
+        h("label", {}, "팀원 수", sel(range("명"), E.size, (v) => { E.size = +v; E.orderSolo = []; persist(); draw(); }, "팀원 수")),
+        h("label", {}, "게임 수", sel(Array.from({ length: 6 }, (_, i) => [i + 1, `${i + 1}게임`]), E.games || 4, (v) => { E.games = +v; syncGames(); persist(); draw(); }, "게임 수"))),
+      h("div", { class: "ye-sum" }, `${E.teams}팀 × ${E.size}명 = ${need}명 · ${E.games || 4}게임`, h("small", {}, short ? `활동 회원은 ${members.length}명이에요. 일부 팀은 팀원 수를 다 채우지 않고 진행할 수 있어요.` : `활동 회원 ${members.length}명`)),
       ...prizeSetup(),
     ], [
-      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; E.result = k.result; delete E.result.teamRank; delete E.result.soloRank; persist(); draw(); }) : null,
+      chosen().length ? btn("새로 시작", () => { if (!confirm("선택한 회원과 입력한 점수를 모두 지울까요?")) return; const k = E; E = blank(); E.teams = k.teams; E.size = k.size; E.games = k.games; E.result = k.result; delete E.result.teamRank; delete E.result.soloRank; persist(); draw(); }) : null,
       h("span", { class: "g" }, btn("다음: 회원 선택", () => { fitPicks(); go(2); }, "p")),
     ].filter(Boolean));
   }
 
+  /* 회원 고르기 목록: 5줄만 보이고 위·아래로 밀어 다른 회원을 봄 */
+  function closePick() { const l = document.getElementById("yePick"); if (l) l.remove(); document.removeEventListener("pointerdown", outPick, true); }
+  function outPick(e) { const l = document.getElementById("yePick"); if (l && !l.contains(e.target)) closePick(); }
+  function openPick(anchor, options, cur, onPick) {
+    closePick();
+    const r = anchor.getBoundingClientRect();
+    const list = h("div", { class: "ye-pk-list", id: "yePick", role: "listbox" }, options.map(([v, t]) => h("button", { type: "button", role: "option", class: "ye-pk-it" + (v === cur ? " on" : "") + (v ? "" : " none"), onclick: (e) => { e.stopPropagation(); closePick(); if (v !== cur) onPick(v); } }, t)));
+    document.body.append(list);
+    const w = Math.max(r.width, 170), left = Math.min(Math.max(6, r.left), window.innerWidth - w - 6);
+    list.style.left = left + "px"; list.style.width = w + "px";
+    const lh = list.offsetHeight, below = window.innerHeight - r.bottom;
+    list.style.top = (below < lh + 8 && r.top > below ? Math.max(6, r.top - lh - 4) : r.bottom + 4) + "px";
+    const on = list.querySelector(".on"); if (on) list.scrollTop = on.offsetTop - (list.clientHeight - on.offsetHeight) / 2;
+    setTimeout(() => document.addEventListener("pointerdown", outPick, true), 0);
+  }
   function step2() {
     fitPicks();
     const used = new Set(chosen());
     const nr = narrow();
     const cards = E.picks.map((ids, k) => {
       const base = sum(ids.filter(Boolean).map((id) => byId.get(id).ever));
-      const pick = (id, i) => sel([[0, "회원 선택"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])], id, (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); }, `${k + 1}팀 ${i + 1}번 회원`);
+      const opts = (id) => [[0, "회원 선택 (비우기)"], ...members.filter((m) => m.id === id || !used.has(m.id)).map((m) => [m.id, label(m)])];
+      const choose = (i) => (v) => { E.picks[k][i] = +v; E.orderSolo = []; persist(); draw(); };
+      const pick = (id, i) => { const m = id ? byId.get(id) : null; const b = h("button", { type: "button", class: "ye-pk" + (m ? "" : " e"), "aria-label": `${k + 1}팀 ${i + 1}번 회원` }, m ? label(m) : "회원 선택"); b.onclick = () => openPick(b, opts(id), id, choose(i)); return b; };
       // 휴대폰 세로: 팀을 한 행(1팀~n팀)에 세로 줄로, 칸에는 이름·에버를 두 줄로 보이고 누르면 목록이 열림
       if (nr) return h("div", { class: "ye-card" }, h("div", { class: "ye-th" }, h("b", {}, `${k + 1}팀`), h("small", {}, `${ids.filter(Boolean).length}명`), h("small", {}, base ? (base / ids.filter(Boolean).length).toFixed(1) : "-")),
-        ids.map((id, i) => { const m = id ? byId.get(id) : null; return h("div", { class: "ye-mc" + (m ? "" : " e") }, h("span", {}, m ? m.name : "선택"), h("small", {}, m ? m.ever.toFixed(1) : "▾"), pick(id, i)); }));
+        ids.map((id, i) => { const m = id ? byId.get(id) : null; const c = h("button", { type: "button", class: "ye-mc" + (m ? "" : " e"), "aria-label": `${k + 1}팀 ${i + 1}번 회원` }, h("span", {}, m ? m.name : "선택"), h("small", {}, m ? m.ever.toFixed(1) : "▾")); c.onclick = () => openPick(c, opts(id), id, choose(i)); return c; }));
       return h("div", { class: "ye-card" }, h("div", { class: "ye-ch" }, h("span", {}, `${k + 1}팀`), h("small", {}, ids.some(Boolean) ? `${ids.filter(Boolean).length}명 · 평균에버 ${(base / ids.filter(Boolean).length).toFixed(1)}` : "")),
         ids.map(pick));
     });
@@ -209,7 +233,7 @@
       e.oninput = () => {
         let v = e.value.replace(/\D/g, "").slice(0, 3);
         if (v.length === 3 && +v > 300) { toast("점수는 1~300점까지만 입력할 수 있어요."); v = v.slice(0, 2); }
-        e.value = v; (E.scores[id] = E.scores[id] || ["", "", "", ""])[g] = v; persist(); update();
+        e.value = v; (E.scores[id] = E.scores[id] || [])[g] = v; persist(); update();
         if (v.length === 3) goNext(e);
       };
       e.onfocus = () => { try { e.select(); } catch {} };
@@ -529,11 +553,11 @@
   function tables(mode) {
     if (mode === "solo") {
       const l = solo().sort((a, b) => (a.rank || 999) - (b.rank || 999) || (b.total || 0) - (a.total || 0));
-      return [{ title: "개인전 순위", cols: [["순위", 70], ["회원명", 160], ["팀", 70], ["평균에버", 110], ["1G", 76], ["2G", 76], ["3G", 76], ["4G", 76], ["Total", 90], ["Avg", 90], ["에버 편차", 110]],
+      return [{ title: "개인전 순위", cols: [["순위", 70], ["회원명", 160], ["팀", 70], ["평균에버", 110], ...GAMES.map((g) => [`${g + 1}G`, 76]), ["Total", 90], ["Avg", 90], ["에버 편차", 110]],
         rows: l.map((p) => ({ fill: p.rank <= 3 ? ["#fbf0cf", "#eef1f5", "#f7ebe0"][p.rank - 1] : null, v: [p.rank == null ? "-" : p.rank, p.m.name, `${p.team + 1}팀`, p.m.ever.toFixed(1), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg), signed(p.dev, 0)] })) }];
     }
     return teams().map((t) => ({ title: `${t.k + 1}팀(${f1(teamEver(t))})   에버 편차 ${signed(t.dev, 0)}   Last Rank : ${t.rank == null ? "-" : t.rank + "위"}`,
-      cols: [["회원명", 320], ["1G", 100], ["2G", 100], ["3G", 100], ["4G", 100], ["Total", 120], ["Avg", 110]],
+      cols: [["회원명", 320], ...GAMES.map((g) => [`${g + 1}G`, 100]), ["Total", 120], ["Avg", 110]],
       rows: [...t.ps.map((p) => ({ v: [label(p.m), ...p.sc.map((v) => v ?? "-"), p.total ?? "-", f1(p.avg)] })),
         { fill: "#f3f7fd", v: [`T_Avg(${f1(teamEver(t))})`, ...t.game.map((g) => f1(g.avg)), t.total == null ? "-" : won(t.total), f1(t.avg)] },
         { v: ["에버 편차", ...t.game.map((g) => signed(g.dev)), "", signed(t.dev, 0)] },
@@ -570,16 +594,17 @@
   function readOnly(wrap) {
     wrap.classList.add("ro");
     wrap.querySelectorAll(".ye-bd input, .ye-bd textarea").forEach((e) => { e.readOnly = true; e.tabIndex = -1; });
-    wrap.querySelectorAll(".ye-bd select").forEach((e) => (e.disabled = true));
+    wrap.querySelectorAll(".ye-bd select, .ye-bd .ye-pk, .ye-bd .ye-mc").forEach((e) => (e.disabled = true));
     wrap.querySelectorAll(".ye-link, .ye-del, select.addrank, .ye-chips button").forEach((e) => (e.hidden = true));
     wrap.querySelectorAll(".ye-ft button.b").forEach((b) => { const t = b.textContent; if (t === "Reset" || t === "새로 시작" || t === "저장" || t === "Clear") b.hidden = true; });
   }
   setInterval(async () => { // 다른 운영진이 입력한 내용을 30초마다 반영(입력 중·저장 대기 중에는 건너뜀)
-    if (document.hidden || SRV.dirty || SRV.busy || !members.length) return;
+    if (document.hidden || SRV.dirty || SRV.pend || SRV.busy || !members.length) return;
     const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
     try { const p = await pull(); if (p.changed && p.data) { applyServer(p.data); try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} draw(); } else status(savedMsg()); } catch {}
   }, 30000);
   function draw() {
+    syncGames();
     const sc = root.querySelector(".ye-bd"), keep = sc ? [E.step, sc.scrollTop] : null;
     if (E.step > 1) fitPicks();
     if (E.step >= 3 && !ready()) E.step = 2;
@@ -600,10 +625,12 @@
     loadMembers(); shape = shapeNow();
     try {
       const p = await pull();
-      if (p.data) applyServer(p.data); // 서버 자료가 기준
+      let pend = null; try { pend = localStorage.getItem(PEND); } catch {}
+      if (p.data && SRV.canEdit && pend != null && +pend === SRV.version) { SRV.pend = true; } // 서버에 아직 저장하지 않은 이 기기의 3~5단계 입력을 이어서 씀
+      else if (p.data) { if (pend != null) { setPend(false); toast("이 기기에 임시 저장한 뒤 서버 자료가 바뀌어서 서버 자료로 불러왔어요.", 5000); } applyServer(p.data); } // 서버 자료가 기준
       else if (SRV.canEdit && E.picks && E.picks.some((t) => t && t.some(Boolean))) { SRV.dirty = true; SRV.timer = setTimeout(() => saveNow(), 500); } // 이 기기에만 있던 입력을 서버로 옮김(처음 한 번)
       else if (!SRV.canEdit) { const k = {}; VIEW.forEach((x) => (k[x] = E[x])); E = Object.assign(blank(), k); }
-      status(SRV.dirty ? "이 기기 자료를 서버로 옮기는 중…" : savedMsg());
+      status(SRV.dirty ? "이 기기 자료를 서버로 옮기는 중…" : SRV.pend ? pendMsg : savedMsg());
     } catch { SRV.canEdit = false; status("서버에 연결하지 못했어요 · 보기 전용", true); }
     if (E.step > 1) fitPicks();
     draw();
