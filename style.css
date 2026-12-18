@@ -402,7 +402,13 @@ body.albopen{overflow:hidden}
 #view.hport>.clubfoot .btn{padding:8px 12px;font-size:14px}
 #view.hport>.clubfoot div{line-height:1.4;font-size:12px;color:var(--sub)}
 /* 가로 홈(2026-11-27): 기록앨범 제목 옆 대분류·중분류·소분류 드롭메뉴 */
-.albumcard.albwide .albhead{flex-wrap:wrap;row-gap:6px}
+.albumcard.albwide .albhead{flex-wrap:nowrap;row-gap:6px}
+/* 가로 홈: 제목 + 대·중·소분류 드롭메뉴를 항상 한 줄로(좁으면 칸이 함께 줄어듦) */
+.albumcard.albwide .albhead h2{flex:0 0 auto;font-size:15px}
+.albumcard.albwide .albcas{flex:1 1 0;min-width:0;flex-wrap:nowrap;gap:5px}
+.albumcard.albwide .albcas select,.albumcard.albwide .albcas .c3b{font-size:12px;padding:6px 20px 6px 7px;text-overflow:ellipsis}
+.albumcard.albwide .albcas .c1{flex:0 1 auto}
+.albumcard.albwide .albcas .c2,.albumcard.albwide .albcas .c3,.albumcard.albwide .albcas .c3b{flex:1 1 0;min-width:0;max-width:none}
 .albcas{display:flex;gap:6px;flex:1 1 300px;min-width:0;justify-content:flex-end;flex-wrap:wrap}
 .albcas select{width:auto;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;font-weight:600;background:#fff;color:var(--text);min-width:0;max-width:100%}
 .albcas .c1{flex:0 0 auto}
