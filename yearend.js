@@ -41,22 +41,26 @@
     SRV.busy = false;
     if (SRV.dirty && !SRV.timer) SRV.timer = setTimeout(() => saveNow(), 1500);
   }
-  const PEND = KEY + ":pend"; // 3~5단계에서 서버에 아직 저장하지 않은 내용이 있음(값 = 기준 서버 버전)
+  const PEND = KEY + ":pend"; // 서버에 아직 저장하지 않은 내용이 있음(값 = 기준 서버 버전)
   const setPend = (on) => { SRV.pend = on; try { on ? localStorage.setItem(PEND, String(SRV.version)) : localStorage.removeItem(PEND); } catch {} };
-  const pendMsg = "이 기기에 임시 저장됨 · '저장'을 눌러야 서버에 저장돼요";
-  const persist = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {}
-    if (!SRV.canEdit) return; // 보기 전용: 서버에는 저장하지 않음
-    if (E.step >= 3) { setPend(true); status(pendMsg); return; } // 3~5단계는 단계별 '저장'을 누를 때만 서버로
-    SRV.dirty = true; status("저장 대기…"); clearTimeout(SRV.timer); SRV.timer = setTimeout(() => saveNow(), 1200);
+  const pendMsg = "이 기기에 임시 저장됨 · 4·5단계 '저장'을 누르면 서버에 저장돼요";
+  const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {} }; // 화면 이동 등: 내용 변경 표시 없이 이 기기에만
+  const persist = () => { // 입력·수정은 모두 이 기기에만 1차 저장(서버는 4·5단계 '저장')
+    saveLocal();
+    if (!SRV.canEdit) return; // 보기 전용
+    setPend(true); status(pendMsg);
   };
-  /* 3~5단계 '저장': 지금 단계 내용을 바로 서버에 저장 */
+  /* 3단계 '저장': 이 기기에만 저장 · 4·5단계 '저장': 서버와 이 기기에 함께 저장 */
   async function saveStep() {
     if (!SRV.canEdit) return toast("운영진·관리자만 저장할 수 있어요.");
-    try { localStorage.setItem(KEY, JSON.stringify(E)); } catch {}
+    if (E.step === 3) { persist(); return toast("이 기기에 저장했어요. 4단계에서 '저장'을 누르면 서버에도 저장돼요.", 3500); }
+    if (await saveServer()) toast(`${E.step}단계 내용을 서버와 이 기기에 저장했어요.`);
+  }
+  async function saveServer() {
+    saveLocal(); setPend(true);
     SRV.dirty = true; clearTimeout(SRV.timer); SRV.timer = 0;
     while (SRV.busy) await new Promise((r) => setTimeout(r, 200));
-    if (await saveNow()) toast(`${E.step}단계 내용을 서버에 저장했어요.`);
+    return saveNow();
   }
   /* 3단계 'Clear': 게임기록(점수)과 4단계 결과·5단계 정산 내용을 지움. 팀 구성·회원·1단계 시상 목록은 남김 */
   async function clearGames() {
@@ -68,7 +72,7 @@
     r.awards.forEach((a) => { a.who = 0; a.note = ""; });
     r.donate = [{ name: "", memo: "", amt: 0 }]; r.sponsor = [{ name: "", memo: "", qty: "" }];
     r.income = [{ name: "참가비", memo: "", amt: 0 }]; r.expense = [{ name: "게임비", memo: "", amt: 0 }, { name: "락카비용", memo: "", amt: 0 }]; r.memo = "";
-    draw(); await saveStep(); toast("게임 점수와 결과·정산 내용을 지웠어요.", 3500);
+    draw(); if (await saveServer()) toast("게임 점수와 결과·정산 내용을 지웠어요.", 3500);
   }
   async function pull(quiet) { // 서버의 최신 자료 가져오기
     const r = await call("yearend_get", { year: SRV.year });
@@ -144,7 +148,7 @@
   /* ---------- 화면 ---------- */
   const btn = (t, onclick, extra = "", disabled = false) => { const b = h("button", { type: "button", class: "b " + extra, onclick }, t); b.disabled = disabled; return b; };
   const sel = (options, value, onchange, aria) => { const s = h("select", { "aria-label": aria }, options.map(([v, t]) => h("option", { value: String(v) }, t))); s.value = String(value); s.onchange = () => onchange(s.value); return s; };
-  const go = (step) => { E.step = step; persist(); draw(); };
+  const go = (step) => { E.step = step; saveLocal(); draw(); };
   const range = (unit) => Array.from({ length: MAX - MIN + 1 }, (_, i) => [MIN + i, `${MIN + i}${unit}`]);
 
   function frame(body, foot) {
@@ -154,10 +158,10 @@
     const st = h("div", { class: "ye-st" }, names.map((t, i) => { const n = i + 1, ok = can(n);
       return h("button", { type: "button", class: "ye-tab" + (E.step === n ? " on" : "") + (ok ? "" : " off"), "aria-current": E.step === n ? "step" : null, title: ok ? `${n}단계로 이동` : "2단계에서 팀마다 회원을 1명 이상 고르면 열려요",
         onclick: () => { if (E.step === n) return; if (!ok) return toast("2단계에서 팀마다 회원을 1명 이상 고르면 열려요."); if (n === 3 || n === 4) sortSolo(); if (n > 1) fitPicks(); go(n); } }, t); }));
-    if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); persist(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
+    if (E.step === 3) { const m = sel([["solo", "개인전"], ["team", "팀전"]], E.mode, (v) => { E.mode = v; sortSolo(); saveLocal(); draw(); }, "경기 방식"); m.className = "mode"; st.append(m); }
     const bd = h("div", { class: "ye-bd" }, body);
     const wrap = h("div", { class: "ye" + (narrow() ? " narrow" : "") },
-      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", { class: "yr" }, `${everYear}년 누적에버`), h("span", { id: "yeSrv", class: "srv" + (SRV.err ? " err" : "") }, SRV.msg), h("button", { type: "button", class: "x", onclick: () => { if (SRV.pend && !confirm("서버에 저장하지 않은 3~5단계 입력이 있어요(이 기기에는 남아 있어요). 그래도 닫을까요?")) return; location.assign("/"); } }, "닫기")),
+      h("div", { class: "ye-tb" }, h("b", {}, "연말결산 이벤트"), h("span", { class: "yr" }, `${everYear}년 누적에버`), h("span", { id: "yeSrv", class: "srv" + (SRV.err ? " err" : "") }, SRV.msg), h("button", { type: "button", class: "x", onclick: () => { if (SRV.pend && !confirm("서버에 저장하지 않은 입력이 있어요(이 기기에는 남아 있어요). 그래도 닫을까요?")) return; location.assign("/"); } }, "닫기")),
       st, bd, h("div", { class: "ye-ft" }, foot));
     root.textContent = ""; root.append(wrap);
     if (!SRV.canEdit) queueMicrotask(() => readOnly(wrap));
@@ -286,7 +290,7 @@
       });
       if (nr) { // 휴대폰 세로: 팀 탭(1팀~6팀)으로 한 팀씩, 옆으로 밀어도 넘어감
         E.tab = Math.min(Math.max(0, E.tab | 0), cards.length - 1);
-        const show = (i) => { E.tab = (i + cards.length) % cards.length; persist(); cards.forEach((c, k) => (c.hidden = k !== E.tab)); [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === E.tab)); fitRows(); };
+        const show = (i) => { E.tab = (i + cards.length) % cards.length; saveLocal(); cards.forEach((c, k) => (c.hidden = k !== E.tab)); [...tabs.children].forEach((b, k) => b.classList.toggle("on", k === E.tab)); fitRows(); };
         const tabs = h("div", { class: "ye-tabs" }, cards.map((_, i) => h("button", { type: "button", class: i === E.tab ? "on" : "", onclick: () => show(i) }, `${i + 1}팀`)));
         cards.forEach((c, k) => (c.hidden = k !== E.tab));
         showTeam = show;
@@ -529,7 +533,7 @@
     return Math.max(y, Math.round(W * 1.414));
   }
   function reportCanvas() {
-    persist();
+    saveLocal();
     const W = 1080, c = document.createElement("canvas"); c.width = W; c.height = 12000;
     const H = paintReport(c.getContext("2d"), W);
     c.height = H; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); paintReport(x, W);
@@ -626,11 +630,11 @@
     try {
       const p = await pull();
       let pend = null; try { pend = localStorage.getItem(PEND); } catch {}
-      if (p.data && SRV.canEdit && pend != null && +pend === SRV.version) { SRV.pend = true; } // 서버에 아직 저장하지 않은 이 기기의 3~5단계 입력을 이어서 씀
+      if (p.data && SRV.canEdit && pend != null && +pend === SRV.version) { SRV.pend = true; } // 서버에 아직 저장하지 않은 이 기기 입력을 이어서 씀
       else if (p.data) { if (pend != null) { setPend(false); toast("이 기기에 임시 저장한 뒤 서버 자료가 바뀌어서 서버 자료로 불러왔어요.", 5000); } applyServer(p.data); } // 서버 자료가 기준
-      else if (SRV.canEdit && E.picks && E.picks.some((t) => t && t.some(Boolean))) { SRV.dirty = true; SRV.timer = setTimeout(() => saveNow(), 500); } // 이 기기에만 있던 입력을 서버로 옮김(처음 한 번)
+      else if (SRV.canEdit && E.picks && E.picks.some((t) => t && t.some(Boolean))) { setPend(true); } // 서버에 자료가 없으면 이 기기 입력을 그대로 씀(4·5단계 '저장' 때 서버로)
       else if (!SRV.canEdit) { const k = {}; VIEW.forEach((x) => (k[x] = E[x])); E = Object.assign(blank(), k); }
-      status(SRV.dirty ? "이 기기 자료를 서버로 옮기는 중…" : SRV.pend ? pendMsg : savedMsg());
+      status(SRV.pend ? pendMsg : savedMsg());
     } catch { SRV.canEdit = false; status("서버에 연결하지 못했어요 · 보기 전용", true); }
     if (E.step > 1) fitPicks();
     draw();
