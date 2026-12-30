@@ -158,6 +158,8 @@
     root.append(head, body, foot);
     return { root, body, foot: (t) => { foot.textContent = t; } };
   }
+  /* 상단 표준: 항상 낮은 머리(142px)와 같은 요약칸 간격. rs = 표 글자·줄 높이의 시작 배율 */
+  const std = (pg, rs) => { pg.root.classList.add("alp-compact", "alp-std"); if (rs) pg.root.dataset.rs = rs; return pg; };
   const kpis = (list, small) => h("div", { class: "alp-kpis" + (small ? " sm" : "") }, list.map((k) => h("div", { class: "alp-kpi " + (TONE[k.tone] || "") }, h("small", {}, k.label), h("b", {}, k.value), k.sub ? h("em", {}, k.sub) : null)));
   const section = (t) => h("div", { class: "alp-sec" }, t);
   const legend = (items, extra) => h("div", { class: "alp-legend" }, items.flatMap(([c, l]) => [h("i", { style: c === "dash" ? "border:3px dashed #B9C6D3;background:transparent" : "background:" + c }), h("span", {}, l)]), extra ? h("span", {}, extra) : null);
@@ -242,7 +244,7 @@
     const start = led.filter((l) => mn(l.date) < month).reduce((a, l) => a + signedAmt(l), 0), rows = led.filter((l) => mn(l.date) === month);
     const inc = rows.filter((l) => l.type === "수입").reduce((a, l) => a + l.amount, 0), exp = rows.filter((l) => l.type !== "수입").reduce((a, l) => a + l.amount, 0), end = start + inc - exp;
     const carryM = rows.filter((l) => l.type === "수입" && l.category.trim() === "이월금").reduce((a, l) => a + l.amount, 0), incShown = inc - carryM;
-    const pg = newPage("월별 장부 상세", `${yr()}년 ${month}월` + (!past() && month === mn(today()) ? ` (${mmdd(today())}까지)` : ""));
+    const pg = newPage("월별 장부 상세", `${yr()}년 ${month}월` + (!past() && month === mn(today()) ? ` (${mmdd(today())}까지)` : "")); std(pg);
     pg.body.append(kpis([month === 1 ? { label: "전년 이월", value: won(start + carryM) } : { label: "전월 이월", value: won(start) }, { label: "수입", value: won(incShown), tone: "ok" }, { label: "지출", value: won(exp), tone: "bad" }, { label: "월말 잔액", value: won(end) }], true), section(`상세 기록 (${rows.length}건)`));
     let bal = start;
     pg.body.append(table([C("일자", 0.9), C("구분", 0.95), C("항목", 1.25), C("내용", 3.2, "left", true), C("금액", 1.4, "right"), C("잔액", 1.5, "right")],
@@ -285,8 +287,8 @@
     built.sort((a, b) => rank[a.status] - rank[b.status] || ko.compare(a.m.name, b.m.name));
     const cnt = (s) => built.filter((b) => b.status === s).length, total = built.reduce((a, b) => a + b.total, 0);
     const DOT = { P: GRN, S: GOLD, O: RED, E: EXE, N: "none" }, PL = { 완납: "green", 정상: "blue", 예정: "yellow", 미납: "red" };
-    const pg = newPage("회비 납부 현황", `${year}년 · 월 회비 ${won(S.monthlyFee)}원 · ${asOf()}`);
-    pg.body.append(kpis([{ label: "완납", value: `${cnt("완납")}명`, tone: "ok" }, { label: "정상", value: `${cnt("정상")}명` }, { label: "예정", value: `${cnt("예정")}명`, tone: "warn" }, { label: "미납", value: `${cnt("미납")}명`, tone: "bad" }]));
+    const pg = std(newPage("회비 납부 현황", `${year}년 · 월 회비 ${won(S.monthlyFee)}원 · ${asOf()}`));
+    pg.body.append(kpis([{ label: "완납", value: `${cnt("완납")}명`, tone: "ok" }, { label: "정상", value: `${cnt("정상")}명` }, { label: "예정", value: `${cnt("예정")}명`, tone: "warn" }, { label: "미납", value: `${cnt("미납")}명`, tone: "bad" }], true));
     pg.body.append(table([C("회원", 1.6), ...Array.from({ length: 12 }, (_, i) => C(String(i + 1), 0.55)), C("상태", 1.2)],
       built.map((b) => [maskNm(b.m.name), ...b.cells.map((c) => ({ dot: DOT[c] })), { t: b.status, pill: PL[b.status] }]), { fs: 28 }));
     pg.body.append(legend([[GRN, "납부"], [GOLD, "예정(현재월)"], [RED, "미납(이전 달)"], [EXE, "운영진 면제"], ["dash", "대상 아님"]]));
@@ -300,7 +302,7 @@
       dep += d; fee += f;
       return [{ t: String(r.locker_number), bold: true }, { t: maskNm(m ? m.name : "-"), bold: true }, d > 0 ? won(d) : "-", f > 0 ? won(f) : "-", md(r.contract_date || dCon) || "-", { t: ex || "-", pill: ex ? "yellow" : null }, ymdShort(m && m.joinDate)];
     });
-    const pg = newPage("락카 현황", asOf());
+    const pg = std(newPage("락카 현황", asOf()));
     pg.body.append(kpis([{ label: "전체", value: `${list.length}칸` }, { label: "사용중", value: `${list.length}칸` }, { label: "보증금 합계", value: won(dep) }, { label: "1년 사용료 합계", value: won(fee) }], true));
     pg.body.append(table([C("번호", 0.9), C("회원명", 2), C("보증금", 1.1), C("1년 사용료", 1.2), C("계약일", 1), C("만료일", 1), C("가입일", 1.1)], rows, { fs: 29 }));
     pg.foot(`1년 사용료 합계 ${won(fee)}원`); return pg;
@@ -315,7 +317,7 @@
     const nm = (id) => maskNm((mm.get(id) || {}).name || "#" + id);
     const top = rows.find((r) => r.role && r.role.role === "HIGH"), ever = rows.find((r) => r.role && r.role.role === "EVER"), ac = rows.filter((r) => r.role && r.role.role === "ALL");
     const wd = wkDate(mt.date); // 환경설정 '주차별' 게임일(수요일) 기준으로 표시 (기록 입력일이 목요일 등이어도 그 주의 게임일)
-    const pg = newPage("모임 결과", `${wd.replace(/-/g, ".")} (${dowOf(wd)}) ${mt.type} · ${gc.length}게임`);
+    const pg = std(newPage("모임 결과", `${wd.replace(/-/g, ".")} (${dowOf(wd)}) ${mt.type} · ${gc.length}게임`), 0.92);
     pg.body.append(kpis([{ label: "참가", value: `${rows.length}명` }, { label: "최고하이", value: top ? nm(top.g.memberId) : "-", tone: "warn", sub: top ? `${top.role.score}점` : null }, { label: "에버하이", value: ever ? nm(ever.g.memberId) : "-", tone: "warn", sub: ever ? `${ever.role.score}점 · ${ever.role.diff >= 0 ? "+" : ""}${ever.role.diff}` : null }, { label: "전체 평균", value: all.length ? (all.reduce((a, b) => a + b, 0) / all.length).toFixed(1) : "-" }]));
     pg.body.append(table([C("순위", 0.8), C("회원", 1.4), ...gc.map((i) => C(`${i + 1}G`, 0.9)), C("합계", 1), C("평균", 1)],
       rows.map((r, i) => [{ t: i + 1, bold: true }, { t: nm(r.g.memberId), bold: !!(r.role && r.role.role === "ALL") }, ...gc.map((k) => { const v = r.sc[k], pill = v > 0 && r.role && v === r.role.score ? (r.role.role === "HIGH" ? "yellow" : r.role.role === "EVER" ? "blue" : null) : null; return { t: v > 0 ? String(v) : "-", pill }; }), { t: r.total, bold: true }, r.avg.toFixed(1)]),
@@ -385,7 +387,7 @@
         rows.push([`${mn(wd)}/${pad2(dn(wd))}`, gtype(g), ...gc.map((i) => (sc(g)[i] > 0 ? String(sc(g)[i]) : "-")), { t: String(tot), bold: true }, avg.toFixed(1), d == null ? "-" : { t: (d >= 0 ? "+" : "") + d.toFixed(1), color: d >= 0 ? GRN : RED }, r ? NOTE[r.role] || "" : ""]);
       });
     });
-    const pg = newPage(`개인 기록 · ${maskNm(m.name)}`, `${yr()}년 · ${label}`);
+    const pg = std(newPage(`개인 기록 · ${maskNm(m.name)}`, `${yr()}년 · ${label}`));
     pg.body.append(kpis([{ label: "게임수", value: `${all.n}G` }, { label: "평균", value: all.avg.toFixed(1) }, { label: "최고", value: String(all.hi), tone: "warn" }, { label: "참가", value: `${list.length}회` }]));
     pg.body.append(table([C("게임일", 1.05), C("모임", 0.85), ...gc.map((i) => C(`${i + 1}G`, 0.8)), C("합계", 0.95), C("평균", 1.05), C("편차", 1), C("비고", 1.45)], rows, { fs: 27 }));
     pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
@@ -411,8 +413,8 @@
   function fit(root) {
     const body = root.querySelector(".alp-body"), head = root.querySelector(".alp-head"), foot = root.querySelector(".alp-foot");
     const lim = () => 1920 - head.offsetHeight - foot.offsetHeight - 90;
-    let rs = 1; root.style.setProperty("--rs", 1);
-    while (body.scrollHeight > lim() && rs > 0.6) { rs = Math.round((rs - 0.04) * 100) / 100; root.style.setProperty("--rs", rs); root.classList.toggle("alp-compact", rs < 1); }
+    let rs = +root.dataset.rs || 1; root.style.setProperty("--rs", rs);
+    const low = root.classList.contains("alp-std") ? 0.44 : 0.6; while (body.scrollHeight > lim() && rs > low) { rs = Math.round((rs - 0.04) * 100) / 100; root.style.setProperty("--rs", rs); root.classList.toggle("alp-compact", rs < 1); }
     if (body.scrollHeight > lim()) { const k = lim() / body.scrollHeight; body.style.width = 1080 / k + "px"; body.style.transformOrigin = "0 0"; body.style.transform = `scale(${k})`; body.style.height = lim() + "px"; }
   }
   let stage = null;
@@ -456,7 +458,7 @@ header{background:linear-gradient(135deg,#14304f,#2d6f9f);color:#fff;padding:28p
 main{max-width:1100px;margin:0 auto;padding:16px}h2{font-size:17px;margin:22px 4px 8px;color:#14304f}
 .idx{background:#fff;border-radius:14px;padding:6px 14px;border:1px solid #e3eaf1}.idx .mj{font-weight:800;margin:10px 0 2px;color:#14304f}.idx a{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;color:#1d2b3a;text-decoration:none;cursor:pointer;font-size:14px}.idx a:hover{background:#e8f1f8}.idx a.mn{padding-left:28px;color:#475467}
 .th{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.th figure{margin:0;background:#fff;border:1px solid #e3eaf1;border-radius:12px;padding:8px;cursor:pointer}.th img{width:100%;display:block;border-radius:6px}.th figcaption{font-size:12px;text-align:center;margin-top:6px;color:#475467}
-#fs{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh;background:#0b1622;display:none;flex-direction:column;z-index:9}#fs.on{display:flex}#bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;color:#fff;background:#14304f}#bar b{order:-1;flex:1 1 100%;font-size:13px;text-align:center}@media(min-width:700px){#bar b{order:0;flex:1 1 140px;text-align:left}}#fs.bare #bar{display:none}#bar button{background:#2d6f9f;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;cursor:pointer}
+#fs{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh;padding-bottom:env(safe-area-inset-bottom);background:#0b1622;display:none;flex-direction:column;z-index:9}#fs.on{display:flex}#bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;color:#fff;background:#14304f}#bar b{order:-1;flex:1 1 100%;font-size:13px;text-align:center}@media(min-width:700px){#bar b{order:0;flex:1 1 140px;text-align:left}}#fs.bare #bar{display:none}#bar button{background:#2d6f9f;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;cursor:pointer}
 #stage{flex:1;min-height:0;overflow:auto;display:flex}#stage img{max-width:none;display:block;background:#fff;margin:auto;flex:none}
 </style></head><body><header><h1>${meta.club.replace(/[<>&]/g, "")}</h1><p>${meta.year}년 기록앨범 · 총 <span id="n"></span>쪽 · ${meta.made} 작성</p></header>
 <main><h2>색인</h2><div class="idx" id="idx"></div><h2>쪽 보기</h2><div class="th" id="th"></div></main>
@@ -467,22 +469,25 @@ const idx=$("idx");let lm=null,ll=null;P.forEach((p,i)=>{if(p.major!==lm){lm=p.m
 if(p.mid!==ll){ll=p.mid;const a=document.createElement("a");a.innerHTML="<span></span><span>"+(i+1)+"쪽</span>";a.firstChild.textContent=p.mid;a.onclick=()=>open(i);idx.append(a)}
 if(p.minor){const a=document.createElement("a");a.className="mn";a.innerHTML="<span></span><span>"+(i+1)+"쪽</span>";a.firstChild.textContent=p.minor;a.onclick=()=>open(i);idx.append(a)}});
 P.forEach((p,i)=>{const f=document.createElement("figure");f.innerHTML="<img loading=lazy><figcaption></figcaption>";f.firstChild.src=p.img;f.lastChild.textContent=(i+1)+". "+(p.minor?p.mid+" · "+p.minor:p.mid);f.onclick=()=>open(i);$("th").append(f)});
-let fz=0;function fitZ(){const s=$("stage"),im=$("im"),r=(im.naturalWidth||1080)/(im.naturalHeight||1920);zoom=fz=Math.min(s.clientWidth,s.clientHeight*r)/1080;apply()}
+let fz=0;function fitZ(){const s=$("stage"),im=$("im"),r=(im.naturalWidth||1080)/(im.naturalHeight||1920);zoom=fz=Math.min(s.clientWidth,(s.clientHeight-4)*r)/1080;apply()}
+function sizeFs(){const v=window.visualViewport,h=v&&v.scale<=1.01?v.height:innerHeight;$("fs").style.height=Math.floor(h)+"px"}
+function refit(){if(!$("fs").classList.contains("on"))return;sizeFs();fitZ()}
 function apply(){$("im").style.width=Math.floor(1080*zoom)+"px"}
 const de=document.documentElement,isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 function goFull(){const f=de.requestFullscreen||de.webkitRequestFullscreen;if(f&&!isFull()){try{const p=f.call(de);if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
 function outFull(){const f=document.exitFullscreen||document.webkitExitFullscreen;if(f&&isFull()){try{const p=f.call(document);if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
-function setBare(on){$("fs").classList.toggle("bare",on);fitZ()}
+function setBare(on){$("fs").classList.toggle("bare",on);refit()}
 function close_(){$("fs").classList.remove("on","bare");document.body.style.overflow="";outFull()}
 function show(i){cur=(i+P.length)%P.length;$("im").src=P[cur].img;$("tt").textContent=(cur+1)+" / "+P.length+" · "+(P[cur].minor?P[cur].mid+" · "+P[cur].minor:P[cur].mid);$("stage").scrollTop=0}
-function open(i){$("fs").classList.add("on");document.body.style.overflow="hidden";goFull();show(i);fitZ()}
+function open(i){$("fs").classList.add("on");document.body.style.overflow="hidden";goFull();sizeFs();show(i);fitZ();setTimeout(refit,350)}
 $("pv").onclick=()=>show(cur-1);$("nx").onclick=()=>show(cur+1);$("cl").onclick=close_;$("full").onclick=()=>{goFull();setBare(true)};$("im").onload=fitZ;
 let tx=null,ty=0,swiped=false;$("stage").addEventListener("touchstart",e=>{swiped=false;tx=e.touches.length===1&&zoom<=fz*1.01?e.touches[0].clientX:null;if(tx!==null)ty=e.touches[0].clientY},{passive:true});
 $("stage").addEventListener("touchend",e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=true;show(cur+(dx<0?1:-1))}},{passive:true});
 $("stage").onclick=()=>{if(swiped){swiped=false;return}setBare(!$("fs").classList.contains("bare"))};
-document.addEventListener("fullscreenchange",()=>setTimeout(()=>{if(!isFull())$("fs").classList.remove("bare");if($("fs").classList.contains("on"))fitZ()},100));$("zi").onclick=()=>{zoom*=1.25;apply()};$("zo").onclick=()=>{zoom/=1.25;apply()};$("fit").onclick=fitZ;
+document.addEventListener("fullscreenchange",()=>setTimeout(()=>{if(!isFull())$("fs").classList.remove("bare");refit()},100));
+if(window.visualViewport)visualViewport.addEventListener("resize",()=>{if(visualViewport.scale<=1.01)refit()});addEventListener("orientationchange",()=>setTimeout(refit,300));$("zi").onclick=()=>{zoom*=1.25;apply()};$("zo").onclick=()=>{zoom/=1.25;apply()};$("fit").onclick=fitZ;
 addEventListener("keydown",e=>{if(!$("fs").classList.contains("on"))return;if(e.key==="ArrowLeft")show(cur-1);else if(e.key==="ArrowRight")show(cur+1);else if(e.key==="Escape")close_()});
-addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
+addEventListener("resize",refit);
 <\/script></body></html>`;
   }
 
