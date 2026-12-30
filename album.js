@@ -95,7 +95,13 @@
   const G_MEMBER = "회원목록", G_LEDGER = "장부기록", G_FEE = "회비기록", G_LOCKER = "락카현황", G_GAME = "게임기록";
   const GROUPS = [G_MEMBER, G_LEDGER, G_FEE, G_LOCKER, G_GAME];
   const ledgerAll = () => S.ledger.filter((l) => l.date && yearOf(l.date) === yr()).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ledgerId - b.ledgerId));
-  const lockersShown = () => S.lockerRows.filter((r) => String(r.locker_number || "").trim()).filter((r) => { const m = mById().get(int(r.member_id)); return m && !m.deletedAt && !withdrawn(m, today()); })
+  const lockerTerm = (r) => {
+    const cy = yearOf(today()), st = S.settings, md = (v) => { const m = String(v || "").trim().match(/^(\d{1,2})-(\d{1,2})$/); return m ? `${cy}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : ""; };
+    let c = String(r.contract_date || ""), e = String(r.expiry_date || "");
+    const ey = /^\d{4}-/.test(e) ? +e.slice(0, 4) : 0, up = ey && ey < cy ? cy - ey : 0, add = (v) => (up && /^\d{4}-/.test(v) ? (+v.slice(0, 4) + up) + v.slice(4).replace(/^-02-29/, "-02-28") : v);
+    return { ...r, contract_date: add(c) || md(st.key_locker_contract_date || "01-01"), expiry_date: add(e) || md(st.key_locker_expiry_date || "12-31") };
+  };
+  const lockersShown = () => S.lockerRows.filter((r) => String(r.locker_number || "").trim()).filter((r) => { const m = mById().get(int(r.member_id)); return m && !m.deletedAt && !withdrawn(m, today()); }).map(lockerTerm)
     .sort((a, b) => (parseInt(a.locker_number, 10) || 1e9) - (parseInt(b.locker_number, 10) || 1e9) || String(a.locker_number).localeCompare(String(b.locker_number)));
   const meetings = () => {
     const g = new Map();

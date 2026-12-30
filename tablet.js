@@ -923,9 +923,18 @@
      ===================================================================== */
   const MS = { q: "", sel: 0 };
   const genderTxt = (g) => (g === "MALE" ? "남" : g === "FEMALE" ? "여" : "-");
-  const lockerOf = (id) => { const r = S.lockerRows.find((x) => int(x.member_id) === id); return r && String(r.locker_number || "").trim() ? r : null; };
+  /* 락카는 다음 해로 그대로 이관: 번호·보증금·사용료는 유지, 계약·만료일은 올해 기간으로 표시 */
+  const lockerTerm = (r) => {
+    const cy = ynum(today()), st = S.settings, md = (v) => { const m = String(v || "").trim().match(/^(\d{1,2})-(\d{1,2})$/); return m ? `${cy}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : ""; };
+    let c = String(r.contract_date || ""), e = String(r.expiry_date || "");
+    const ey = /^\d{4}-/.test(e) ? +e.slice(0, 4) : 0, up = ey && ey < cy ? cy - ey : 0, add = (v) => (up && /^\d{4}-/.test(v) ? (+v.slice(0, 4) + up) + v.slice(4).replace(/^-02-29/, "-02-28") : v);
+    return { ...r, contract_date: add(c) || md(st.key_locker_contract_date || "01-01"), expiry_date: add(e) || md(st.key_locker_expiry_date || "12-31") };
+  };
+  const lockerOf = (id) => { const r = S.lockerRows.find((x) => int(x.member_id) === id); return r && String(r.locker_number || "").trim() ? lockerTerm(r) : null; };
+  /* 지난해까지 탈퇴한 회원은 새해부터 회원 목록에서 숨김(재가입하면 다시 표시) */
+  const shownThisYear = (m) => !m.withdrawalDate || ynum(m.withdrawalDate) >= ynum(today()) || (!!m.rejoinDate && ynum(m.rejoinDate) <= ynum(today()));
   function renderMembers() {
-    const all = allMembers(), names = [...new Set(all.map((m) => m.name.trim()).filter(Boolean))].sort(ko.compare);
+    const all = allMembers().filter(shownThisYear), names = [...new Set(all.map((m) => m.name.trim()).filter(Boolean))].sort(ko.compare);
     const list = MS.q ? all.filter((m) => m.name.includes(MS.q)) : all;
     if (!list.some((m) => m.memberId === MS.sel)) MS.sel = meDef(list.map((m) => m.memberId)) || (list.length ? list[0].memberId : 0);
     const act = list.filter((m) => isActive(m)).length;
