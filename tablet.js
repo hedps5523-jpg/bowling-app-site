@@ -602,9 +602,10 @@
     root(inputCard, batchRow, queryCard, inMode ? null : h("div", { class: "tbtitle" }, title), h("div", { class: "tbbody" }, body));
   }
 
-  /* 분기가 끝나(조정에버 입력 가능) 분기 누적에버가 기준에버보다 높은데 조정에버가 아직 없는 회원 → 칸 강조. 반환: 점수차(대상이 아니면 0) */
-  const adjUp = (open, adj, base, avg, recs) => { if (!open || adj != null || !(base > 0) || !recs.some((g) => cnt(g) > 0)) return 0; const d = Math.round((avg - base) * 10) / 10; return d > 0 ? d : 0; };
-  const upTip = (d) => `누적에버가 기준에버보다 +${d.toFixed(1)} 높아요. 조정에버를 확인해 입력하세요.`;
+  /* 분기가 끝나(조정에버 입력 가능) 분기 누적에버가 기준에버보다 높은 회원 → 조정에버 칸 강조(값이 있어도 계속). 반환: 점수차(대상이 아니면 0).
+     조정에버 칸은 저장값이 없으면 기준에버를 기본으로 보여 줌 */
+  const adjUp = (open, base, avg, recs) => { if (!open || !(base > 0) || !recs.some((g) => cnt(g) > 0)) return 0; const d = Math.round((avg - base) * 10) / 10; return d > 0 ? d : 0; };
+  const upTip = (d) => `누적에버가 기준에버보다 +${d.toFixed(1)} 높아요.`;
   function renderQuarter(o, stat, games) {
     const [label, y, q] = o, mm = byId();
     const act = activeMembers();
@@ -618,24 +619,25 @@
       const base = sqCarry(m.memberId, y, q) ?? m.currentBaseAverage;
       const recs = stat.filter((g) => g.memberId === m.memberId && ynum(g.gameDate) === y && months.includes(mnum(g.gameDate)));
       const cavg = quarterCum(m.memberId, y, stat, recs);
-      return { id: m.memberId, base: base > 0 ? base : 0, avg: cavg, up: adjUp(QA.isOpen(dates, y, q), adj, base, cavg, recs), cells: ["", m.name, m.grade || "-", base > 0 ? String(base) : "-", fmt1(cavg), inProgress ? "진행중" : adj != null ? String(adj) : ""] };
+      return { id: m.memberId, base: base > 0 ? base : 0, avg: cavg, up: adjUp(QA.isOpen(dates, y, q), base, cavg, recs), cells: ["", m.name, m.grade || "-", base > 0 ? String(base) : "-", fmt1(cavg), inProgress ? "진행중" : adj != null ? String(adj) : QA.isOpen(dates, y, q) && base > 0 ? String(base) : ""] };
     }).sort((a, b) => b.base - a.base || b.avg - a.avg || ko.compare(a.cells[1], b.cells[1])); // 1차 책정 기준에버, 2차 분기 누적에버
     const editable = inputMode(), open = QA.isOpen(dates, y, q);
     let title = `분기 기준에버 · ${label}`;
-    const nUp = editable ? rows.filter((r) => r.up && !GS.draft[`${y}-${q}-${r.id}`]).length : 0;
-    if (nUp) title += ` · 상향 확인 ${nUp}명(주황 칸)`;
+    const nUp = rows.filter((r) => r.up).length;
+    if (nUp) title += ` · 상향 ${nUp}명(${editable ? "주황" : "초록"} 칸)`;
     if (editable && !open) { const lk = QA.openFrom(dates, y, q); title += ` · 조정에버는 ${mnum(lk)}/${dnum(lk)}부터 입력`; }
     if (!rows.some((r) => r.id === GS.qMember)) GS.qMember = meDef(rows.map((r) => r.id)) || (rows.length ? rows[0].id : null);
     const tbl = table({ headers: ["순번", "회원명", "등급", "기준에버", "누적에버", "조정에버"], rows: rows.map((r, i) => [String(i + 1), ...r.cells.slice(1)]),
       weights: [135, 271, 203, 203, 203, 237], selectedRow: rows.findIndex((r) => r.id === GS.qMember), isMe: (i) => rows[i].id === myId(),
       onClick: (i) => { document.querySelectorAll(".tbadj").forEach((e) => { GS.draft[`${y}-${q}-${e.dataset.id}`] = e.value; }); GS.qMember = rows[i].id; RENDER[current](); },
       custom: (r, c) => {
-        if (c !== 5 || !editable) return null;
+        if (c !== 5) return null;
+        if (!editable) return rows[r].up ? h("span", { class: "qupv", title: upTip(rows[r].up) }, rows[r].cells[5]) : null;
         const k = `${y}-${q}-${rows[r].id}`;
         const e = h("input", { class: "tbin adj " + (open ? "tbadj" : "lock"), inputmode: "numeric", maxlength: "3", placeholder: open ? "" : "잠김", value: inProgress ? "진행중" : (GS.draft[k] ?? rows[r].cells[5]) });
         e.dataset.id = rows[r].id; if (!open) e.disabled = true;
         const up = rows[r].up;
-        if (up) { e.title = upTip(up); e.placeholder = `+${up.toFixed(1)}`; if (!e.value) e.classList.add("up"); e.oninput = () => e.classList.toggle("up", !e.value); }
+        if (up) { e.title = upTip(up); e.classList.add("up"); }
         e.onclick = (ev) => ev.stopPropagation();
         return e;
       } }) || empty(noData());
@@ -1100,14 +1102,14 @@
       const base = sqCarry(m.memberId, y, q) ?? m.currentBaseAverage;
       const recs = stat.filter((g) => g.memberId === m.memberId && ynum(g.gameDate) === y && months.includes(mnum(g.gameDate)));
       const avg = quarterCum(m.memberId, y, stat, recs);
-      return { m, base, adj, recs, avg, up: adjUp(open, adj, base, avg, recs) };
+      return { m, base, adj, recs, avg, up: adjUp(open, base, avg, recs) };
     }).sort((a, b) => b.base - a.base || b.avg - a.avg || ko.compare(a.m.name, b.m.name)); // 1차 책정 기준에버, 2차 분기 누적에버
     const list = h("div", { class: "phqlist" });
     rows.forEach((r) => {
       const k = `${y}-${q}-${r.m.memberId}`;
-      const inp = h("input", { class: "phadj" + (open ? "" : " lock"), inputmode: "numeric", maxlength: "3", value: inProgress ? "진행중" : (GS.draft[k] ?? (r.adj != null ? String(r.adj) : "")), placeholder: open ? "" : "잠김" });
-      inp.disabled = !open; inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 3); GS.draft[k] = inp.value; if (r.up) inp.classList.toggle("up", !inp.value); };
-      if (r.up) { inp.title = upTip(r.up); inp.placeholder = `+${r.up.toFixed(1)}`; if (!inp.value) inp.classList.add("up"); }
+      const inp = h("input", { class: "phadj" + (open ? "" : " lock"), inputmode: "numeric", maxlength: "3", value: inProgress ? "진행중" : (GS.draft[k] ?? (r.adj != null ? String(r.adj) : open && r.base > 0 ? String(r.base) : "")), placeholder: open ? "" : "잠김" });
+      inp.disabled = !open; inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 3); GS.draft[k] = inp.value; };
+      if (r.up) { inp.title = upTip(r.up); inp.classList.add("up"); }
       const isOpen = QP.open.has(r.m.memberId);
       const item = h("div", { class: "phqitem" + (isOpen ? " open" : "") },
         h("div", { class: "phqhead", onclick: (e) => { if (e.target === inp) return; isOpen ? QP.open.delete(r.m.memberId) : QP.open.add(r.m.memberId); PH_KEEP = true; phQuarter(); } },
@@ -1130,6 +1132,8 @@
     async function saveQ() {
       if (!canIn()) return;
       if (!QA.isOpen(dates, y, q)) return toast(`조정에버는 ${mnum(from)}월 ${dnum(from)}일부터 입력할 수 있습니다.`);
+      // 화면에 보이는 값(저장값, 없으면 기본 기준에버)을 가로 화면과 같이 모두 저장
+      rows.forEach((r) => { const k = `${y}-${q}-${r.m.memberId}`, v = r.adj ?? r.base; if (GS.draft[k] == null && v > 0) GS.draft[k] = String(v); });
       const ops = [];
       const [ny, nq] = nextQ(y, q);
       Object.entries(GS.draft).forEach(([k, v]) => { const [yy, qq, id] = k.split("-").map(Number); if (yy !== y || qq !== q) return; const n = /^\d+$/.test(String(v).trim()) ? +v : 0; if (n >= 1 && n <= 300) ops.push(...quarterOps(id, ny, nq, n)); });
@@ -1317,10 +1321,11 @@
       const [lb, y, q] = qOpts.find((o) => o[0] === GS.linked), months = [q * 3 - 2, q * 3 - 1, q * 3];
       body.push(h("div", { class: "phqcap" }, h("b", {}, "전회원"), h("span", {}, `${months[0]}~${months[2]}월`)));
       const qProg = y === y0 && q === Math.floor((mnum(today()) - 1) / 3) + 1 && !QA.isOpen(games.map((g) => g.gameDate), y, q); // 입력 화면과 같은 '진행중' 기준
+      const qOpen = QA.isOpen(games.map((g) => g.gameDate), y, q), adjShown = (r) => (r.adj != null ? String(r.adj) : qOpen && r.base > 0 ? String(r.base) : "-");
       activeMembers().map((m) => { const base = sqCarry(m.memberId, y, q) ?? m.currentBaseAverage; const [ny, nq] = nextQ(y, q), adj = S.sq[`${m.memberId}|${ny}|${nq}`]; const recs = stat.filter((g) => g.memberId === m.memberId && ynum(g.gameDate) === y && months.includes(mnum(g.gameDate))); return { m, base, adj, recs, avg: quarterCum(m.memberId, y, stat, recs) }; })
         .sort((a, b) => b.base - a.base || b.avg - a.avg || ko.compare(a.m.name, b.m.name)).forEach((r) => { // 1차 책정 기준에버, 2차 분기 누적에버
           const row = (lbl, rs) => { const c = rs.reduce((a, g) => a + cnt(g), 0); if (!c) return [lbl, "—", "—", "—", "—", null]; const av = recAvg(rs), bw = rs.reduce((a, g) => a + qBase(mm.get(g.memberId), g.gameDate) * cnt(g), 0) / c; return [lbl, String(c), av.toFixed(1), String(Math.max(...rs.map(smax))), bw > 0 ? sgn1(av - bw) : "—", bw > 0 ? av - bw : null]; };
-          body.push(card("q" + r.m.memberId, [h("b", { class: "nm" }, `${r.m.name}(${r.base || "-"})`), h("span", { class: "lb" }, "에버"), h("span", { class: "pill" + (qProg || r.adj == null ? " dim" : "") }, qProg ? "진행중" : r.adj != null ? String(r.adj) : "-"), h("span", { class: "acc" }, h("small", {}, "총 누적에버"), h("b", {}, r.recs.some((g) => cnt(g) > 0) ? r.avg.toFixed(1) : "-"))],
+          body.push(card("q" + r.m.memberId, [h("b", { class: "nm" }, `${r.m.name}(${r.base || "-"})`), h("span", { class: "lb" }, "에버"), h("span", { class: "pill" + (qProg || adjShown(r) === "-" ? " dim" : adjUp(qOpen, r.base, r.avg, r.recs) ? " vw" : "") }, qProg ? "진행중" : adjShown(r)), h("span", { class: "acc" }, h("small", {}, "총 누적에버"), h("b", {}, r.recs.some((g) => cnt(g) > 0) ? r.avg.toFixed(1) : "-"))],
             () => h("div", { class: "phrd" }, h("table", { class: "phst" }, h("tbody", {}, h("tr", { class: "hd" }, ["구분", "게임수", "총에버", "최고게임", "편차"].map((x) => h("td", {}, x))),
               ...[...months.map((mo) => row(`${mo}월`, r.recs.filter((g) => mnum(g.gameDate) === mo))), row("Total", r.recs)].map((v) => h("tr", v[0] === "Total" || v[1] === "—" ? { class: v[0] === "Total" ? "tot" : "" } : { class: "qtap", onclick: (e) => { e.stopPropagation(); rankQuarterPopup(r.m, y, q, r.recs, mm, parseInt(v[0])); } }, v.slice(0, 4).map((x) => h("td", {}, x)), h("td", { class: devCls(v[5]) }, v[4])))))), "qcard" + (r.m.memberId === myId() ? " me" : "")));
         });
