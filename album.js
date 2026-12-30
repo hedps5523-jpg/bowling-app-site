@@ -159,7 +159,7 @@
     return { root, body, foot: (t) => { foot.textContent = t; } };
   }
   /* 상단 표준: 항상 낮은 머리(142px)와 같은 요약칸 간격. rs = 표 글자·줄 높이의 시작 배율 */
-  const std = (pg, rs) => { pg.root.classList.add("alp-compact", "alp-std"); if (rs) pg.root.dataset.rs = rs; return pg; };
+  const std = (pg, rs) => { pg.root.classList.add("alp-compact", "alp-std"); if (rs) { pg.root.dataset.rs = rs; pg.root.classList.add("alp-meet"); } return pg; };
   const kpis = (list, small) => h("div", { class: "alp-kpis" + (small ? " sm" : "") }, list.map((k) => h("div", { class: "alp-kpi " + (TONE[k.tone] || "") }, h("small", {}, k.label), h("b", {}, k.value), k.sub ? h("em", {}, k.sub) : null)));
   const section = (t) => h("div", { class: "alp-sec" }, t);
   const legend = (items, extra) => h("div", { class: "alp-legend" }, items.flatMap(([c, l]) => [h("i", { style: c === "dash" ? "border:3px dashed #B9C6D3;background:transparent" : "background:" + c }), h("span", {}, l)]), extra ? h("span", {}, extra) : null);

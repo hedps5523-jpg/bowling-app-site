@@ -1215,3 +1215,4 @@ body.phmode .alroot:not(.alph) .alcols{flex-direction:column;flex:none;gap:10px}
 body.phmode .topbar .phsec.yr{flex:0 0 auto!important;width:84px!important;max-width:84px!important;font-size:13.5px;padding:0 6px 0 8px!important}
 /* 기록앨범 캡쳐 상단 표준(모임·개인·월별장부·회비·락카) */
 .alp-compact.alp-std .alp-kpis{margin-bottom:24px}.alp-std .alp-kpi{height:142px;display:flex;flex-direction:column;justify-content:center}.alp-std .alp-kpis.sm .alp-kpi{height:118px}
+.alp-std.alp-meet .alp-kpi{height:200px}
