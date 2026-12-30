@@ -264,6 +264,8 @@ body.tbon #logoutBtn{height:34px;border-radius:5px;border:1px solid #BCCDE5;back
 .tbin.num{width:56px!important;text-align:center}.tbin.note{flex:1 1 120px!important;min-width:100px;width:auto!important}.tbin.amt{width:110px!important;text-align:right}.tbin.date{width:150px!important}
 .tbin.adj{width:90%!important;height:26px!important;text-align:center;background:#FFFBEA;border-color:#E3A92B!important}
 .tbin.adj.lock{background:#E9EDF3;border-color:#C9D2DF!important;color:#8A94A6}
+/* 분기 누적에버가 기준에버보다 높아 조정에버 확인이 필요한 칸 */
+.tbin.adj.up,.phadj.up{background:#FFD8A8!important;border:2px solid #E8590C!important}.tbin.adj.up::placeholder,.phadj.up::placeholder{color:#B23C00;font-weight:800;opacity:1}
 .tbchk{width:18px;height:18px;margin:0}
 .tbsum{font-size:15px;font-weight:700;color:#1A5BA8;white-space:nowrap;margin-left:8px}
 .tbbadge{background:#FFF1C4;border:1px solid #E3A92B;color:#8A5A00;border-radius:14px;padding:5px 18px;font-size:12px;font-weight:700;white-space:nowrap}
