@@ -1222,5 +1222,6 @@ body.phmode .topbar .phsec.yr{flex:0 0 auto!important;width:84px!important;max-w
 .alp-std .alp-kpi em{font-size:24px;line-height:32px;margin-top:2px}
 .alp-std .alp-t th{height:64px;padding:0 4px;font-size:26px;line-height:1.2}
 /* 기록앨범 개인기록 캡쳐: 글자 크게 */
-.alp-std.alp-pers .alp-t td{padding:calc(var(--rs,1) * 8.5px) 3px;line-height:1.25;font-weight:500}
+.alp-std.alp-pers .alp-t td{padding:calc(var(--rs,1) * 7.5px) 3px;line-height:1.25;font-weight:500}
 .alp-std.alp-pers .alp-body{padding-left:40px;padding-right:40px}
+.alp-std.alp-pers .alp-t tr.alp-gap td{padding:0;height:calc(var(--rs,1) * 18px);border:0;background:#fff}

@@ -189,7 +189,7 @@
     const top = o.highlightTop || 0, hi = o.highlightRows || new Set();
     const t = h("table", { class: "alp-t", style: `--fs:${o.fs || 29}px` }, h("colgroup", {}, cols.map((c) => h("col", { style: `width:${c.w / tw * 100}%` }))),
       h("thead", {}, h("tr", {}, cols.map((c) => h("th", {}, c.t)))),
-      h("tbody", {}, rows.map((r, i) => r.group ? h("tr", {}, h("td", { colspan: String(cols.length), style: "text-align:left;padding-left:14px;font-weight:800;background:#E3EEF7;color:#0C447C" }, r.group)) : h("tr", { class: (i < top ? "top " : "") + (hi.has(i) ? "hl " : "") + (i % 2 ? "alt" : "") }, r.map((v, j) => cell(v, cols[j]))))));
+      h("tbody", {}, rows.map((r, i) => r.gap ? h("tr", { class: "alp-gap" }, h("td", { colspan: String(cols.length) })) : r.group ? h("tr", {}, h("td", { colspan: String(cols.length), style: "text-align:left;padding-left:14px;font-weight:800;background:#E3EEF7;color:#0C447C" }, r.group)) : h("tr", { class: (i < top ? "top " : "") + (hi.has(i) ? "hl " : "") + (i % 2 ? "alt" : "") }, r.map((v, j) => cell(v, cols[j]))))));
     if (o.summary) { const sp = o.summarySpan || 1; t.append(h("tfoot", {}, h("tr", {}, o.summary.map((v, j) => { if (j > 0 && j < sp) return null; const td = cell(v, cols[Math.min(j, cols.length - 1)], "td"); if (j === 0 && sp > 1) { td.colSpan = sp; td.style.textAlign = "left"; td.style.paddingLeft = "16px"; } return td; })))); }
     return t;
   }
@@ -381,6 +381,7 @@
     const NOTE = { HIGH: "최고하이", EVER: "에버하이", ALL: "올카" };
     [...new Set(list.map((g) => mn(g.gameDate)))].forEach((mo) => {
       const gs = list.filter((g) => mn(g.gameDate) === mo), st = stat(gs);
+      if (rows.length) rows.push({ gap: true }); // 달 사이 간격
       rows.push({ group: `${mo}월  ·  ${gs.length}회 · ${st.n}G · 평균 ${st.avg.toFixed(1)}` });
       gs.forEach((g) => {
         const v = sc(g).filter((x) => x > 0), tot = v.reduce((a, b) => a + b, 0), avg = tot / v.length, b = qBase(m, g.gameDate), d = b > 0 ? avg - b : null, r = roles.get(g.recordId), wd = wkDate(g.gameDate);
