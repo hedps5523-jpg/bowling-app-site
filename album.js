@@ -373,7 +373,7 @@
   };
 
   /* 항목 → 페이지 목록 (분기에버는 선택한 분기마다 한 장) */
-  /* 개인기록 쪽: 반년(1~6월 / 7~12월)마다 한 장, 월 머리줄 아래 모임별 게임. 편차 = 평균 − 그 분기 기준에버 */
+  /* 개인기록 쪽: 넉 달(1~4 / 5~8 / 9~12월)마다 한 장, 글자 크기는 모든 쪽 같게, 월 머리줄 아래 모임별 게임. 편차 = 평균 − 그 분기 기준에버 */
   const pagePersonal = (m, list, label) => {
     const roles = roleMap(S.games.filter((g) => g.gameDate && yearOf(g.gameDate) === yr()));
     const stat = (gs) => { const v = gs.flatMap((g) => sc(g).filter((x) => x > 0)); return { n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0, hi: v.length ? Math.max(...v) : 0 }; };
@@ -390,12 +390,12 @@
     const pg = std(newPage(`개인 기록 · ${maskNm(m.name)}`, `${yr()}년 · ${label}`));
     pg.body.append(kpis([{ label: "게임수", value: `${all.n}G` }, { label: "평균", value: all.avg.toFixed(1) }, { label: "최고", value: String(all.hi), tone: "warn" }, { label: "참가", value: `${list.length}회` }]));
     pg.body.append(table([C("게임일", 1.05), C("모임", 0.85), ...gc.map((i) => C(`${i + 1}G`, 0.8)), C("합계", 0.95), C("평균", 1.05), C("편차", 1), C("비고", 1.45)], rows, { fs: 27 }));
-    pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
+    pg.root.dataset.rs = 0.8; pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
   };
   const personalPages = (item) => {
     const m = mById().get(+item.key.slice(7)); if (!m) return [];
     const mine = gamesOf(m.memberId).filter((g) => included(m, g.gameDate)).sort((a, b) => (a.gameDate < b.gameDate ? -1 : a.gameDate > b.gameDate ? 1 : a.recordId - b.recordId));
-    return [["1~6월", 1, 6], ["7~12월", 7, 12]].map(([label, a, b]) => { const l = mine.filter((g) => mn(g.gameDate) >= a && mn(g.gameDate) <= b); return l.length ? { item, el: pagePersonal(m, l, label), sub: label, suffix: `_${label.replace("~", "-")}` } : null; }).filter(Boolean);
+    return [["1~4월", 1, 4], ["5~8월", 5, 8], ["9~12월", 9, 12]].map(([label, a, b]) => { const l = mine.filter((g) => mn(g.gameDate) >= a && mn(g.gameDate) <= b); return l.length ? { item, el: pagePersonal(m, l, label), sub: label, suffix: `_${label.replace("~", "-")}` } : null; }).filter(Boolean);
   };
   function pagesOf(item) {
     const k = item.key, one = (el, extra = {}) => [{ item, el, ...extra }];
