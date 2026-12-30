@@ -525,7 +525,7 @@ addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
       }
       if (fm === "viewer") {
         const html = viewerHtml({ club: clubName(), year: yr(), made: today() }, done);
-        add(`기록앨범_독립뷰어_${st}.html`, new Blob([html], { type: "text/html" }), `독립뷰어 1개 · ${done.length}쪽 (인터넷 없이 열려요)`);
+        add(`hangaram_album_${yr()}.html`, new Blob([html], { type: "text/html" }), `독립뷰어 1개 · ${done.length}쪽 (인터넷 없이 열려요)`);
       }
       setP(100, "완료! 아래에서 내려받으세요.");
     } catch (e) { console.error(e); AL.status = "만들지 못했어요: " + e.message; AL.failed = true; }
