@@ -1213,6 +1213,11 @@ body.phmode .alroot:not(.alph) .alcols{flex-direction:column;flex:none;gap:10px}
 /* 기록조회 제목 줄의 연도 선택(전 화면 공통) */
 .pcmenusel.yr{min-width:0!important;margin-right:8px!important}
 body.phmode .topbar .phsec.yr{flex:0 0 auto!important;width:84px!important;max-width:84px!important;font-size:13.5px;padding:0 6px 0 8px!important}
-/* 기록앨범 캡쳐 상단 표준(모임·개인·월별장부·회비·락카) */
-.alp-compact.alp-std .alp-kpis{margin-bottom:24px}.alp-std .alp-kpi{height:142px;display:flex;flex-direction:column;justify-content:center}.alp-std .alp-kpis.sm .alp-kpi{height:118px}
-.alp-std.alp-meet .alp-kpi{height:200px}
+/* 기록앨범 캡쳐 A영역 고정(회원·연락처·모임·개인·월별장부·회비·락카): 머리 142 · 요약칸 170 · 표 제목줄 64 */
+.alp-compact.alp-std .alp-head{height:142px}.alp-std .alp-title,.alp-std .alp-per{white-space:nowrap}
+.alp-compact.alp-std .alp-kpis{margin-bottom:24px}
+.alp-std .alp-kpi,.alp-std .alp-kpis.sm .alp-kpi{height:170px;padding:0 8px;display:flex;flex-direction:column;justify-content:center}
+.alp-std .alp-kpi small,.alp-std .alp-kpis.sm .alp-kpi small{font-size:28px;line-height:36px}
+.alp-std .alp-kpi b,.alp-std .alp-kpis.sm .alp-kpi b{font-size:42px;line-height:56px;margin-top:6px}
+.alp-std .alp-kpi em{font-size:24px;line-height:32px;margin-top:2px}
+.alp-std .alp-t th{height:64px;padding:0 4px;font-size:26px;line-height:1.2}

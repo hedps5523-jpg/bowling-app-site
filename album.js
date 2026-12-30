@@ -158,7 +158,7 @@
     root.append(head, body, foot);
     return { root, body, foot: (t) => { foot.textContent = t; } };
   }
-  /* 상단 표준: 항상 낮은 머리(142px)와 같은 요약칸 간격. rs = 표 글자·줄 높이의 시작 배율 */
+  /* 상단 표준(A영역): 머리 142px · 요약칸 170px · 표 제목줄 64px 고정. rs = 표 글자·줄 높이의 시작 배율 */
   const std = (pg, rs) => { pg.root.classList.add("alp-compact", "alp-std"); if (rs) { pg.root.dataset.rs = rs; pg.root.classList.add("alp-meet"); } return pg; };
   const kpis = (list, small) => h("div", { class: "alp-kpis" + (small ? " sm" : "") }, list.map((k) => h("div", { class: "alp-kpi " + (TONE[k.tone] || "") }, h("small", {}, k.label), h("b", {}, k.value), k.sub ? h("em", {}, k.sub) : null)));
   const section = (t) => h("div", { class: "alp-sec" }, t);
@@ -198,9 +198,9 @@
 
   const pageMembers = (contact) => {
     const list = sortedMembers(), lockerOf = new Map(lockersShown().map((r) => [int(r.member_id), String(r.locker_number)]));
-    const pg = newPage(contact ? "연락처" : "회원 현황", asOf());
+    const pg = std(newPage(contact ? "연락처" : "회원 현황", asOf()));
+    pg.body.append(kpis([{ label: "활동 회원", value: `${list.length}명` }, { label: "운영진", value: `${list.filter(isExec).length}명` }, { label: "남 / 여", value: `${list.filter((m) => m.gender === "MALE").length} / ${list.filter((m) => m.gender === "FEMALE").length}` }, { label: "락카 사용", value: `${lockerOf.size}명`, tone: "ok" }]));
     if (!contact) {
-      pg.body.append(kpis([{ label: "활동 회원", value: `${list.length}명` }, { label: "운영진", value: `${list.filter(isExec).length}명` }, { label: "남 / 여", value: `${list.filter((m) => m.gender === "MALE").length} / ${list.filter((m) => m.gender === "FEMALE").length}` }, { label: "락카 사용", value: `${lockerOf.size}명`, tone: "ok" }]));
       pg.body.append(table([C("No", 0.7), C("회원명", 1.5), C("연락처", 2.3), C("등급", 1.6), C("성별", 0.8), C("가입일", 1.4), C("기준에버", 1.2), C("락카", 0.9)],
         list.map((m, i) => [{ t: i + 1, bold: true }, { t: maskNm(m.name), bold: true }, maskTel(m.phone), { t: m.grade || "-", pill: isExec(m) ? "blue" : "gray" }, m.gender === "MALE" ? "남" : m.gender === "FEMALE" ? "여" : "-", ymdShort(m.joinDate), { t: qBase(m) > 0 ? String(qBase(m)) : "-", bold: true }, lockerOf.get(m.memberId) || "-"]), { fs: 29 }));
     } else {
@@ -244,8 +244,8 @@
     const start = led.filter((l) => mn(l.date) < month).reduce((a, l) => a + signedAmt(l), 0), rows = led.filter((l) => mn(l.date) === month);
     const inc = rows.filter((l) => l.type === "수입").reduce((a, l) => a + l.amount, 0), exp = rows.filter((l) => l.type !== "수입").reduce((a, l) => a + l.amount, 0), end = start + inc - exp;
     const carryM = rows.filter((l) => l.type === "수입" && l.category.trim() === "이월금").reduce((a, l) => a + l.amount, 0), incShown = inc - carryM;
-    const pg = newPage("월별 장부 상세", `${yr()}년 ${month}월` + (!past() && month === mn(today()) ? ` (${mmdd(today())}까지)` : "")); std(pg);
-    pg.body.append(kpis([month === 1 ? { label: "전년 이월", value: won(start + carryM) } : { label: "전월 이월", value: won(start) }, { label: "수입", value: won(incShown), tone: "ok" }, { label: "지출", value: won(exp), tone: "bad" }, { label: "월말 잔액", value: won(end) }], true), section(`상세 기록 (${rows.length}건)`));
+    const pg = newPage("월별 장부 상세", `${yr()}년 ${month}월` + (!past() && month === mn(today()) ? ` (${mmdd(today())}까지)` : "") + ` · ${rows.length}건`); std(pg);
+    pg.body.append(kpis([month === 1 ? { label: "전년 이월", value: won(start + carryM) } : { label: "전월 이월", value: won(start) }, { label: "수입", value: won(incShown), tone: "ok" }, { label: "지출", value: won(exp), tone: "bad" }, { label: "월말 잔액", value: won(end) }], true));
     let bal = start;
     pg.body.append(table([C("일자", 0.9), C("구분", 0.95), C("항목", 1.25), C("내용", 3.2, "left", true), C("금액", 1.4, "right"), C("잔액", 1.5, "right")],
       rows.map((l) => { bal += signedAmt(l); const isIn = l.type === "수입"; return [mmdd(l.date), { t: l.type, pill: isIn ? "green" : "red" }, l.category || "-", { t: l.note || "-", color: MUTI, small: true }, { t: (isIn ? "" : "-") + won(l.amount), color: isIn ? GRN : RED, bold: true }, won(bal)]; }),
@@ -414,7 +414,7 @@
     const body = root.querySelector(".alp-body"), head = root.querySelector(".alp-head"), foot = root.querySelector(".alp-foot");
     const lim = () => 1920 - head.offsetHeight - foot.offsetHeight - 90;
     let rs = +root.dataset.rs || 1; root.style.setProperty("--rs", rs);
-    const low = root.classList.contains("alp-std") ? 0.44 : 0.6; while (body.scrollHeight > lim() && rs > low) { rs = Math.round((rs - 0.04) * 100) / 100; root.style.setProperty("--rs", rs); root.classList.toggle("alp-compact", rs < 1); }
+    const low = root.classList.contains("alp-std") ? 0.35 : 0.6; while (body.scrollHeight > lim() && rs > low) { rs = Math.round((rs - 0.04) * 100) / 100; root.style.setProperty("--rs", rs); root.classList.toggle("alp-compact", rs < 1); }
     if (body.scrollHeight > lim()) { const k = lim() / body.scrollHeight; body.style.width = 1080 / k + "px"; body.style.transformOrigin = "0 0"; body.style.transform = `scale(${k})`; body.style.height = lim() + "px"; }
   }
   let stage = null;
