@@ -374,8 +374,15 @@
   const SMALLQ = () => { const w = window.innerWidth, h2 = window.innerHeight; return w > h2 && (Math.max(w, h2) <= 1100 || h2 <= 650); };
   const MOPEN = new Set(); // 펼친 월 (접힘이 기본)
   const toggleM = (k) => { MOPEN.has(k) ? MOPEN.delete(k) : MOPEN.add(k); KEEP_SCROLL = true; RENDER[current](); };
+  /* ---------- 기록조회(/records) 연도 선택: 고른 연도의 기록만 조회. 클럽관리 화면에는 적용 안 함 ---------- */
+  const gameYears = () => [...new Set([...S.games.map((g) => ynum(g.gameDate)), ynum(today())])].filter((y) => y > 0 && y <= ynum(today())).sort((a, b) => b - a);
+  const vy = () => { const ys = gameYears(); if (ys.includes(GS.vy)) return GS.vy; const rec = S.games.map((g) => ynum(g.gameDate)).filter((y) => y > 0 && y <= ynum(today())); return rec.length ? Math.max(...rec) : ynum(today()); }; // 기본: 기록이 있는 가장 최근 연도
+  const yf = (list) => (VIEWONLY ? list.filter((g) => ynum(g.gameDate) === vy()) : list);
+  const qView = (opts) => { if (!VIEWONLY) return opts; const y = vy(), cy = ynum(today()); return opts.filter((o) => o[1] === y || (y === cy && o[1] === cy + 1)); };
+  const yearOpts = () => gameYears().map((y) => [String(y), `${y}년`]);
+  const setViewYear = (v) => { GS.vy = +v; if (GS.report !== "개인기록") GS.linked = null; GS.recShown = false; };
   function renderGames(quarterOnly) {
-    const games = tbGames(), stat = statGames(), groups = weekGroups(games), mm = byId();
+    const games = tbGames(), stat = statGames(), groups = weekGroups(yf(games)), mm = byId();
     const inMode = inputMode() && !quarterOnly;
     if (!GS.inited && games.length) { GS.date = games.reduce((a, g) => (g.gameDate > a ? g.gameDate : a), ""); GS.inited = true; }
     if (!GS.date) GS.date = today();
@@ -418,7 +425,7 @@
     if (!reports.includes(GS.report)) GS.report = reports[0];
     const report = quarterOnly ? "분기에버" : GS.report;
     let linkedOpts = [], linkedLabel = "";
-    const qOpts = quarterOpts(games);
+    const qOpts = qView(quarterOpts(games));
     if (report === "개인기록") { linkedLabel = "회원명"; linkedOpts = activeMembers().map((m) => [String(m.memberId), m.name]); }
     else if (report === "모임기록") { linkedLabel = "주차"; linkedOpts = groups.slice().reverse().map((g) => [g.key, g.label]); }
     else if (report === "최근 기록") { linkedLabel = "기간"; linkedOpts = [["전체", "전체"], ...Array.from({ length: Math.max(1, recWin(groups, "전체").count) }, (_, i) => [`${i + 1}개월`, `${i + 1}개월`])]; }
@@ -432,7 +439,9 @@
         : sel(linkedOpts, GS.linked, (v) => { GS.linked = v; draw(); });
       const sortSel = report === "순위표" ? sel(["평균점수", "최고점수", "게임수"], GS.sort, (v) => { GS.sort = v; draw(); }) : null;
       const qEdit = quarterOnly && inputMode();
-      queryCard = card(rSel, lab(linkedLabel), lSel, sortSel ? lab("정렬") : null, sortSel, btn("조회", draw, "pri"),
+      const ySel = VIEWONLY ? sel(yearOpts(), String(vy()), (v) => { setViewYear(v); draw(); }) : null;
+      const noLinked = VIEWONLY && report === "순위표"; // 순위표의 '기준(연도)' 칸은 연도 선택이 대신함
+      queryCard = card(ySel, rSel, noLinked ? null : lab(linkedLabel), noLinked ? null : lSel, sortSel ? lab("정렬") : null, sortSel, btn("조회", draw, "pri"),
         qEdit ? btn("조정에버 저장", saveQuarter, "pri") : null, spacer(), qEdit ? h("span", { class: "tbbadge" }, "수정모드 : 조정에버 칸 입력 가능") : null);
     }
 
@@ -452,8 +461,8 @@
     } else if (report === "개인기록") {
       const id = +GS.linked, m = mm.get(id);
       title = `개인 기록 · ${m ? m.name : ""}`;
-      const list = stat.filter((g) => g.memberId === id).sort((a, b) => (a.gameDate < b.gameDate ? 1 : -1));
-      const refs = highRefs(list.filter((g) => ynum(g.gameDate) === ynum(today()) && g.gameDate <= today()));
+      const list = yf(stat).filter((g) => g.memberId === id).sort((a, b) => (a.gameDate < b.gameDate ? 1 : -1));
+      const refs = highRefs(list.filter((g) => ynum(g.gameDate) === (VIEWONLY ? vy() : ynum(today())) && g.gameDate <= today()));
       body = table({ headers: ["게임일", "1G", "2G", "3G", "4G", "평균", "에버편차", "비고"],
         rows: list.map((g) => [weekLabel(g.gameDate), "", "", "", "", fmt1(gavg(g)), deviation(gavg(g), qBase(m, g.gameDate)), g.note]),
         weights: [198, 124, 124, 124, 124, 148, 162, 248], custom: (r, c) => (c >= 1 && c <= 4 ? scoreCell(list[r], c, refs) : null) }) || empty("조회된 자료가 없습니다.");
@@ -496,7 +505,7 @@
           ...mine.map((g, k) => { const a = recAvg([g]), b = qBase(sm, g.gameDate); return tr2([wkOf(g.gameDate), ...sc(g).map((v) => (v > 0 ? String(v) : "")), fmt1(a), deviation(a, b)], k % 2 ? "alt" : "", true); })))));
       body = h("div", { class: "tbsplit" }, h("div", { style: "flex:50;min-width:0;display:flex" }, btbl), h("div", { style: "flex:50;min-width:0;display:flex" }, cdet));
     } else if (report === "순위표") {
-      const year = +GS.linked || ynum(today());
+      const year = VIEWONLY ? vy() : +GS.linked || ynum(today());
       title = `순위표 · ${year}년`;
       const agg = new Map(); stat.filter((g) => ynum(g.gameDate) === year).forEach((g) => { if (!agg.has(g.memberId)) agg.set(g.memberId, []); agg.get(g.memberId).push(g); });
       let rows = [...agg.entries()].map(([id, l]) => ({ m: mm.get(id), cnt: l.reduce((a, g) => a + cnt(g), 0), avg: recAvg(l), best: Math.max(...l.map(smax)) })).filter((r) => r.cnt > 0);
@@ -1237,11 +1246,11 @@
   /* ---- 게임기록 ---- */
   const scoreLine = (g, refs) => { const raw = sc(g), last = raw.map((v) => v > 0).lastIndexOf(true); const out = []; raw.slice(0, Math.max(0, last + 1)).forEach((v, i) => { if (i) out.push(" / "); const hi = refs && refs.has(g.recordId * 10 + i + 1); out.push(h("span", { class: hi ? "hi" : v >= 200 ? "red" : "" }, v > 0 ? String(v) : "   ")); }); return out; };
   function phqGames() {
-    const games = tbGames(), stat = statGames(), groups = weekGroups(games), mm = byId(), roles = roleMap(games);
+    const games = tbGames(), stat = statGames(), groups = weekGroups(yf(games)), mm = byId(), roles = roleMap(games);
     const reports = ["개인기록", "모임기록", "최근 기록", "순위표", "분기에버"];
     if (!reports.includes(GS.report)) GS.report = "개인기록";
     const rep = GS.report;
-    const y0 = ynum(today()), qOpts = quarterOpts(games);
+    const y0 = ynum(today()), qOpts = qView(quarterOpts(games));
     let lopts = [];
     if (rep === "개인기록") lopts = activeMembers().slice().sort((a, b) => ko.compare(a.name, b.name)).map((m) => [String(m.memberId), m.name]);
     else if (rep === "모임기록") lopts = groups.slice().reverse().map((g) => [g.key, g.label]);
@@ -1249,15 +1258,16 @@
     else if (rep === "분기에버") lopts = qOpts.map((o) => [o[0], o[0]]);
     if (rep !== "순위표" && !lopts.some((o) => o[0] === GS.linked)) GS.linked = rep === "최근 기록" ? (lopts.some((o) => o[0] === "3개월") ? "3개월" : lopts[lopts.length - 1][0]) : rep === "분기에버" ? defQuarter(qOpts) : (rep === "개인기록" && myMid(lopts)) || (lopts[0] || [""])[0]; // 개인기록 첫 화면: 로그인한 회원 본인
     const repSel = fsel(reports, rep, (v) => { GS.report = v; GS.linked = null; GS.recShown = false; QS.open.clear(); phqGames(); });
+    const ySel = VIEWONLY ? fsel(yearOpts(), String(vy()), (v) => { setViewYear(v); QS.open.clear(); phqGames(); }) : null;
     const bar = rep === "순위표"
       ? fbar(repSel, fsel(["전회원", "남자", "여자"], QS.rk, (v) => { QS.rk = v; phqGames(); }), fsel(["전분기", "1분기", "2분기", "3분기", "4분기", "상반기", "하반기"], QS.period, (v) => { QS.period = v; phqGames(); }), refreshBtn())
-      : fbar(repSel, rep === "최근 기록" ? h("button", { type: "button", class: "phfsel phdd", onclick: (ev) => { ev.stopPropagation(); openDrop(ev.currentTarget, lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }); } }, `기간 ${GS.linked}`) : fsel(lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }), refreshBtn());
+      : fbar(ySel, repSel, rep === "최근 기록" ? h("button", { type: "button", class: "phfsel phdd", onclick: (ev) => { ev.stopPropagation(); openDrop(ev.currentTarget, lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }); } }, `기간 ${GS.linked}`) : fsel(lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }), refreshBtn());
     const meKey = { 순위표: "r", 분기에버: "q" }[rep]; if (meKey && GS.meOpen !== rep + "|" + GS.linked + "|" + QS.period) { GS.meOpen = rep + "|" + GS.linked + "|" + QS.period; if (myId() != null && !QS.open.size) QS.open.add(meKey + myId()); } // 순위표·분기에버: 처음에는 본인 카드를 펼쳐 둠
     const body = [];
     const card = (key, head, detail, extraCls = "") => { const open = QS.open.has(key); return h("div", { class: "phrc" + (open ? " open" : "") + (extraCls ? " " + extraCls : "") }, h("div", { class: "phrh", onclick: () => toggleOpen(key) }, ...head, h("i", { class: "chev" }, open ? "︿" : "﹀")), open ? detail() : null); };
     const scoreDetail = (g) => () => h("div", { class: "phrd" }, h("div", { class: "phscores" }, ...sc(g).map((v, i) => h("div", {}, h("small", {}, `${i + 1}G`), h("b", { class: v >= 200 ? "red" : "" }, v > 0 ? String(v) : "-")))), g.note ? h("div", { class: "phnote" }, g.note) : null);
     if (rep === "개인기록") {
-      const id = +GS.linked, m = mm.get(id), list = stat.filter((g) => g.memberId === id).sort((a, b) => (a.gameDate < b.gameDate ? 1 : a.gameDate > b.gameDate ? -1 : 0));
+      const id = +GS.linked, m = mm.get(id), list = yf(stat).filter((g) => g.memberId === id).sort((a, b) => (a.gameDate < b.gameDate ? 1 : a.gameDate > b.gameDate ? -1 : 0));
       const n = list.reduce((a, g) => a + cnt(g), 0), best = list.length ? Math.max(...list.map(smax)) : 0;
       body.push(pTitle("개인 기록", `${m ? m.name : ""} / ${n}G / Avg : ${n ? recAvg(list).toFixed(1) : "-"} / 최고 : ${best || "-"}`));
       list.forEach((g) => { const r = roles.get(g.recordId), b = qBase(m, g.gameDate), av = gavg(g); body.push(card("p" + g.recordId, [h("b", { class: "wk" }, `${weekLabel(g.gameDate)} ${gtype(g)}`), h("span", { class: "pav" }, `Avg ${fmt1(av)}`), h("span", { class: "pdv" }, b > 0 && av > 0 ? sgn1(av - b) : ""), r ? h("span", { class: "badge " + r.role.toLowerCase() }, ROLE_TXT[r.role]) : null], scoreDetail(g), r ? "r-" + r.role.toLowerCase() : "")); });
@@ -1305,12 +1315,12 @@
         });
     } else {
       const P = { 전분기: [1, 12], "1분기": [1, 3], "2분기": [4, 6], "3분기": [7, 9], "4분기": [10, 12], 상반기: [1, 6], 하반기: [7, 12] }[QS.period];
-      const year = QS.year || y0, curQ = Math.floor((mnum(today()) - 1) / 3) + 1;
+      const year = VIEWONLY ? vy() : QS.year || y0, curQ = Math.floor((mnum(today()) - 1) / 3) + 1;
       const pl = QS.period === "전분기" ? "전체" : QS.period;
       // 연도: 오른쪽 '2026년 전체'를 눌러 전년도 이전 기록으로 바꿔 조회 (기록은 연도별로 계속 보관)
-      const yrSel = h("select", { class: "phyr", style: "border:0;background:transparent;font:inherit;color:inherit;text-align:right;text-align-last:right;padding:0 2px;max-width:100%", onchange: (e) => { QS.year = +e.target.value; QS.open.clear(); phqGames(); } },
+      const yrSel = h("select", { class: "phyr", style: "border:0;background:transparent;font:inherit;color:inherit;text-align:right;text-align-last:right;padding:0 2px;max-width:100%", onchange: (e) => { QS.year = +e.target.value; if (VIEWONLY) setViewYear(e.target.value); QS.open.clear(); phqGames(); } },
         [...new Set([...games.map((g) => ynum(g.gameDate)), y0])].filter((y) => y > 0).sort((a, b) => b - a).map((y) => { const o = h("option", { value: String(y) }, `${y}년 ${pl}`); if (y === year) o.selected = true; return o; }));
-      body.push(pTitle("랭킹 현황", QS.rk, yrSel));
+      body.push(pTitle("랭킹 현황", QS.rk, yrSel)); // 휴대폰 순위표는 칸이 좁아 연도를 이 제목 줄에서 고름
       body.push(h("div", { class: "phrkhead" }, h("span", {}), h("span", { class: "hn" }, "회원명"), ["게임수", "총에버", "최고게임", "편차"].map((x) => h("span", { class: "hv" }, x)))); // 필드명 줄 (고정)
       const agg = new Map();
       stat.filter((g) => ynum(g.gameDate) === year && mnum(g.gameDate) >= P[0] && mnum(g.gameDate) <= P[1]).forEach((g) => { const m = mm.get(g.memberId); if (!m) return; if (QS.rk === "남자" && m.gender !== "MALE") return; if (QS.rk === "여자" && m.gender !== "FEMALE") return; if (!agg.has(g.memberId)) agg.set(g.memberId, []); agg.get(g.memberId).push(g); });

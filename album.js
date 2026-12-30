@@ -102,6 +102,9 @@
     S.games.filter((x) => x.gameDate && yearOf(x.gameDate) === yr()).forEach((x) => { const k = x.gameDate + "|" + gtype(x); if (!g.has(k)) g.set(k, { date: x.gameDate, type: gtype(x), records: [] }); g.get(k).records.push(x); });
     return [...g.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   };
+  /* 개인기록: 선택 연도에 게임 기록이 있는 회원(기준일에 활동 중), 가나다순 */
+  const gamesOf = (id) => S.games.filter((g) => g.memberId === id && g.gameDate && yearOf(g.gameDate) === yr() && sc(g).some((v) => v > 0));
+  const personalList = () => S.members.filter((m) => !m.deletedAt && !withdrawn(m, ref())).map((m) => ({ m, games: gamesOf(m.memberId).filter((g) => included(m, g.gameDate)).reduce((a, g) => a + sc(g).filter((v) => v > 0).length, 0) })).filter((p) => p.games > 0).sort((a, b) => ko.compare(a.m.name, b.m.name));
   function buildItems() {
     const L = [], am = activeMembers();
     const it = (key, group, title, subtitle, fname) => L.push({ key, group, title, subtitle, fname });
@@ -118,6 +121,7 @@
     it("LOCKER", G_LOCKER, "락카현황", `${lockersShown().length}칸 · 보증금/사용료/계약·만료일`, "락카현황");
     it("GAME_RANK", G_GAME, "순위표", `${yr()}년 누적 평균`, "순위표");
     it("GAME_QUARTER", G_GAME, "분기에버", "분기 기준에버 변동", "분기에버");
+    personalList().forEach((p) => it(`GAME_P_${p.m.memberId}`, G_GAME, p.m.name, `${p.games}G`, `개인기록_${p.m.name}`));
     meetings().forEach((mt) => it(`GAME_MEET_${mt.date}_${mt.type}`, G_GAME, `${mn(mt.date)}/${dn(mt.date)} ${mt.type}`, `${new Set(mt.records.map((r) => r.memberId)).size}명 참가`, `모임_${mt.date.slice(5).replace("-", "")}_${mt.type}`));
     return L;
   }
@@ -126,13 +130,14 @@
     if (k === "MEMBER") return ["회원현황", "회원목록", null]; if (k === "MEMBER_CONTACT") return ["회원현황", "연락처(뷰)", null];
     if (k === "GAME_RANK") return ["기록현황", "순위표", null]; if (k === "GAME_QUARTER") return ["기록현황", "분기에버", null];
     if (k.startsWith("GAME_MEET_")) return ["기록현황", "모임기록", item.title];
+    if (k.startsWith("GAME_P_")) return ["기록현황", "개인기록", maskNm(item.title)];
     if (k === "LEDGER_ANNUAL_WIDE") return ["장부현황", "1년결산", null]; if (k === "LEDGER_SUMMARY") return ["장부현황", "월별 요약", null];
     if (k.startsWith("LEDGER_M_")) return ["장부현황", "월별 상세", item.title.replace(/ 상세$/, "")];
     if (k === "FEE") return ["회비현황", "회비 납부 현황", null]; if (k === "LOCKER") return ["락카현황", "락카 현황", null];
     return ["기록현황", item.title, null];
   };
   const MAJOR_ORDER = ["회원현황", "기록현황", "장부현황", "회비현황", "락카현황"];
-  const MID_RANK = { "회원목록": 0, "연락처(뷰)": 1, "모임기록": 0, "순위표": 1, "분기에버": 2, "1년결산": 0, "월별 요약": 1, "월별 상세": 2 };
+  const MID_RANK = { "회원목록": 0, "연락처(뷰)": 1, "모임기록": 0, "순위표": 1, "분기에버": 2, "개인기록": 3, "1년결산": 0, "월별 요약": 1, "월별 상세": 2 };
   const orderedSel = (set) => AL.items.filter((i) => set.has(i.key)).sort((a, b) => {
     const pa = pathOf(a), pb = pathOf(b);
     return MAJOR_ORDER.indexOf(pa[0]) - MAJOR_ORDER.indexOf(pb[0]) || (MID_RANK[pa[1]] ?? 9) - (MID_RANK[pb[1]] ?? 9) || AL.items.indexOf(a) - AL.items.indexOf(b);
@@ -176,7 +181,7 @@
     const top = o.highlightTop || 0, hi = o.highlightRows || new Set();
     const t = h("table", { class: "alp-t", style: `--fs:${o.fs || 29}px` }, h("colgroup", {}, cols.map((c) => h("col", { style: `width:${c.w / tw * 100}%` }))),
       h("thead", {}, h("tr", {}, cols.map((c) => h("th", {}, c.t)))),
-      h("tbody", {}, rows.map((r, i) => h("tr", { class: (i < top ? "top " : "") + (hi.has(i) ? "hl " : "") + (i % 2 ? "alt" : "") }, r.map((v, j) => cell(v, cols[j]))))));
+      h("tbody", {}, rows.map((r, i) => r.group ? h("tr", {}, h("td", { colspan: String(cols.length), style: "text-align:left;padding-left:14px;font-weight:800;background:#E3EEF7;color:#0C447C" }, r.group)) : h("tr", { class: (i < top ? "top " : "") + (hi.has(i) ? "hl " : "") + (i % 2 ? "alt" : "") }, r.map((v, j) => cell(v, cols[j]))))));
     if (o.summary) { const sp = o.summarySpan || 1; t.append(h("tfoot", {}, h("tr", {}, o.summary.map((v, j) => { if (j > 0 && j < sp) return null; const td = cell(v, cols[Math.min(j, cols.length - 1)], "td"); if (j === 0 && sp > 1) { td.colSpan = sp; td.style.textAlign = "left"; td.style.paddingLeft = "16px"; } return td; })))); }
     return t;
   }
@@ -360,6 +365,30 @@
   };
 
   /* 항목 → 페이지 목록 (분기에버는 선택한 분기마다 한 장) */
+  /* 개인기록 쪽: 반년(1~6월 / 7~12월)마다 한 장, 월 머리줄 아래 모임별 게임. 편차 = 평균 − 그 분기 기준에버 */
+  const pagePersonal = (m, list, label) => {
+    const roles = roleMap(S.games.filter((g) => g.gameDate && yearOf(g.gameDate) === yr()));
+    const stat = (gs) => { const v = gs.flatMap((g) => sc(g).filter((x) => x > 0)); return { n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0, hi: v.length ? Math.max(...v) : 0 }; };
+    const all = stat(list), gc = [0, 1, 2, 3].filter((i) => list.some((g) => sc(g)[i] > 0)), rows = [];
+    const NOTE = { HIGH: "최고하이", EVER: "에버하이", ALL: "올카" };
+    [...new Set(list.map((g) => mn(g.gameDate)))].forEach((mo) => {
+      const gs = list.filter((g) => mn(g.gameDate) === mo), st = stat(gs);
+      rows.push({ group: `${mo}월  ·  ${gs.length}회 · ${st.n}G · 평균 ${st.avg.toFixed(1)}` });
+      gs.forEach((g) => {
+        const v = sc(g).filter((x) => x > 0), tot = v.reduce((a, b) => a + b, 0), avg = tot / v.length, b = qBase(m, g.gameDate), d = b > 0 ? avg - b : null, r = roles.get(g.recordId), wd = wkDate(g.gameDate);
+        rows.push([`${mn(wd)}/${pad2(dn(wd))}`, gtype(g), ...gc.map((i) => (sc(g)[i] > 0 ? String(sc(g)[i]) : "-")), { t: String(tot), bold: true }, avg.toFixed(1), d == null ? "-" : { t: (d >= 0 ? "+" : "") + d.toFixed(1), color: d >= 0 ? GRN : RED }, r ? NOTE[r.role] || "" : ""]);
+      });
+    });
+    const pg = newPage(`개인 기록 · ${maskNm(m.name)}`, `${yr()}년 · ${label}`);
+    pg.body.append(kpis([{ label: "게임수", value: `${all.n}G` }, { label: "평균", value: all.avg.toFixed(1) }, { label: "최고", value: String(all.hi), tone: "warn" }, { label: "참가", value: `${list.length}회` }]));
+    pg.body.append(table([C("게임일", 1.05), C("모임", 0.85), ...gc.map((i) => C(`${i + 1}G`, 0.8)), C("합계", 0.95), C("평균", 1.05), C("편차", 1), C("비고", 1.45)], rows, { fs: 27 }));
+    pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
+  };
+  const personalPages = (item) => {
+    const m = mById().get(+item.key.slice(7)); if (!m) return [];
+    const mine = gamesOf(m.memberId).filter((g) => included(m, g.gameDate)).sort((a, b) => (a.gameDate < b.gameDate ? -1 : a.gameDate > b.gameDate ? 1 : a.recordId - b.recordId));
+    return [["1~6월", 1, 6], ["7~12월", 7, 12]].map(([label, a, b]) => { const l = mine.filter((g) => mn(g.gameDate) >= a && mn(g.gameDate) <= b); return l.length ? { item, el: pagePersonal(m, l, label), sub: label, suffix: `_${label.replace("~", "-")}` } : null; }).filter(Boolean);
+  };
   function pagesOf(item) {
     const k = item.key, one = (el, extra = {}) => [{ item, el, ...extra }];
     if (k === "MEMBER") return one(pageMembers(false)); if (k === "MEMBER_CONTACT") return one(pageMembers(true));
@@ -368,6 +397,7 @@
     if (k === "FEE") return one(pageFee()); if (k === "LOCKER") return one(pageLocker()); if (k === "GAME_RANK") return one(pageRank());
     if (k === "GAME_QUARTER") { const ch = AL.qpick.size ? [...AL.qpick].sort() : [0]; return ch.map((c) => ({ item, el: pageQuarter(c), suffix: ch.length > 1 || c ? (c ? `_${c}분기` : "_자동") : "", sub: ch.length > 1 || c ? (c ? `${c}분기` : "자동") : null })); }
     if (k.startsWith("GAME_MEET_")) { const [, , d, t] = k.split("_"), mt = meetings().find((x) => x.date === d && x.type === t); return mt ? one(pageMeeting(mt)) : []; }
+    if (k.startsWith("GAME_P_")) return personalPages(item);
     return [];
   }
 
@@ -519,7 +549,7 @@ addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
     const card = h("div", { class: "alcard alscroll" });
     GROUPS.forEach((g) => {
       const list = gi(g); if (!list.length) return; const keys = list.map((i) => i.key);
-      const sub = list.length === 1 ? list[0].subtitle : g === G_LEDGER ? "1년결산 + 월별 요약 + 월별 상세" : g === G_GAME ? "모임기록 · 순위표 · 분기에버" : `${list.length}개 항목`;
+      const sub = list.length === 1 ? list[0].subtitle : g === G_LEDGER ? "1년결산 + 월별 요약 + 월별 상세" : g === G_GAME ? "모임기록 · 순위표 · 분기에버 · 개인기록" : `${list.length}개 항목`;
       card.append(checkRow(stateOf(keys), g, sub, list.length > 1 ? `${keys.filter((k) => AL.sel.has(k)).length} / ${keys.length}` : null, () => { stateOf(keys) === 2 ? keys.forEach((k) => AL.sel.delete(k)) : keys.forEach((k) => AL.sel.add(k)); draw(); }, list.length > 1 ? () => { AL.group = g; AL.screen = "sub"; draw(); } : null));
     });
     left.append(card);
@@ -540,9 +570,12 @@ addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
       right.append(hint(`월별 상세 (${yr()}년)`, "최근 3개월 선택", () => { months.forEach((i) => AL.sel.delete(i.key)); months.slice(-3).forEach((i) => AL.sel.add(i.key)); draw(); }), h("div", { class: "alcard alscroll" }, months.map((i) => itemRow(i))));
     } else if (g === G_GAME) {
       const meets = list.filter((i) => i.key.startsWith("GAME_MEET_")), mk = meets.map((i) => i.key);
-      left.append(h("div", { class: "alcard" }, list.filter((i) => !i.key.startsWith("GAME_MEET_")).map((i) => itemRow(i))), quarterPicker());
+      const people = list.filter((i) => i.key.startsWith("GAME_P_")), pk = people.map((i) => i.key);
+      left.append(h("div", { class: "alcard" }, list.filter((i) => !i.key.startsWith("GAME_MEET_") && !i.key.startsWith("GAME_P_")).map((i) => itemRow(i))), quarterPicker());
       right.append(hint("모임기록 (일자별)", `${mk.filter((k) => AL.sel.has(k)).length} / ${mk.length}`),
         h("div", { class: "alcard alscroll" }, meets.length ? [checkRow(stateOf(mk), "모임기록 전체", `${meets.length}회`, null, () => { stateOf(mk) === 2 ? mk.forEach((k) => AL.sel.delete(k)) : mk.forEach((k) => AL.sel.add(k)); draw(); }), ...meets.map((i) => itemRow(i, true))] : h("div", { class: "alnote" }, "선택한 연도의 모임기록이 없습니다.")));
+      if (people.length) right.append(hint("개인기록 (회원별)", `${pk.filter((k) => AL.sel.has(k)).length} / ${pk.length}`),
+        h("div", { class: "alcard alscroll" }, [checkRow(stateOf(pk), "회원 전체", `${people.length}명`, null, () => { stateOf(pk) === 2 ? pk.forEach((k) => AL.sel.delete(k)) : pk.forEach((k) => AL.sel.add(k)); draw(); }), ...people.map((i) => itemRow(i, true))]));
     } else left.append(h("div", { class: "alcard" }, list.map((i) => itemRow(i))));
     return [h("div", { class: "alcols" }, left, right), h("div", { class: "albar" }, abtn("해제", () => { keys.forEach((k) => AL.sel.delete(k)); draw(); }), abtn(`${keys.filter((k) => AL.sel.has(k)).length}개 선택 완료`, () => { AL.screen = "main"; draw(); }, "pri"))];
   }
