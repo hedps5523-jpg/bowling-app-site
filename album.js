@@ -389,8 +389,8 @@
     });
     const pg = std(newPage(`개인 기록 · ${maskNm(m.name)}`, `${yr()}년 · ${label}`));
     pg.body.append(kpis([{ label: "게임수", value: `${all.n}G` }, { label: "평균", value: all.avg.toFixed(1) }, { label: "최고", value: String(all.hi), tone: "warn" }, { label: "참가", value: `${list.length}회` }]));
-    pg.body.append(table([C("게임일", 1.05), C("모임", 0.85), ...gc.map((i) => C(`${i + 1}G`, 0.8)), C("합계", 0.95), C("평균", 1.05), C("편차", 1), C("비고", 1.45)], rows, { fs: 27 }));
-    pg.root.dataset.rs = 0.8; pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
+    pg.body.append(table([C("게임일", 1.05), C("모임", 0.85), ...gc.map((i) => C(`${i + 1}G`, 0.8)), C("합계", 0.95), C("평균", 1.05), C("편차", 1), C("비고", 1.45)], rows, { fs: 32 }));
+    pg.root.classList.add("alp-pers"); pg.foot("편차 = 평균 − 그 분기 기준에버"); return pg;
   };
   const personalPages = (item) => {
     const m = mById().get(+item.key.slice(7)); if (!m) return [];
