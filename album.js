@@ -450,29 +450,38 @@
   /* ---------- 독립뷰어 HTML ---------- */
   function viewerHtml(meta, pages) {
     const data = JSON.stringify({ club: meta.club, year: meta.year, made: meta.made, pages: pages.map((p) => ({ t: p.title, major: p.major, mid: p.middle, minor: p.minor, img: p.url })) }).replace(/</g, "\\u003c");
-    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${meta.club.replace(/[<>&]/g, "")} 기록앨범 ${meta.year}</title><style>
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${meta.club.replace(/[<>&]/g, "")} 기록앨범 ${meta.year}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#eef3f8;color:#1d2b3a}
 header{background:linear-gradient(135deg,#14304f,#2d6f9f);color:#fff;padding:28px 20px;text-align:center}header h1{margin:0 0 6px;font-size:26px}header p{margin:0;opacity:.85}
 main{max-width:1100px;margin:0 auto;padding:16px}h2{font-size:17px;margin:22px 4px 8px;color:#14304f}
 .idx{background:#fff;border-radius:14px;padding:6px 14px;border:1px solid #e3eaf1}.idx .mj{font-weight:800;margin:10px 0 2px;color:#14304f}.idx a{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;color:#1d2b3a;text-decoration:none;cursor:pointer;font-size:14px}.idx a:hover{background:#e8f1f8}.idx a.mn{padding-left:28px;color:#475467}
 .th{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.th figure{margin:0;background:#fff;border:1px solid #e3eaf1;border-radius:12px;padding:8px;cursor:pointer}.th img{width:100%;display:block;border-radius:6px}.th figcaption{font-size:12px;text-align:center;margin-top:6px;color:#475467}
-#fs{position:fixed;inset:0;background:#0b1622;display:none;flex-direction:column;z-index:9}#fs.on{display:flex}#bar{display:flex;gap:8px;align-items:center;padding:8px 12px;color:#fff;background:#14304f}#bar b{flex:1;font-size:14px}#bar button{background:#2d6f9f;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
-#stage{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:10px}#stage img{max-width:none;display:block;background:#fff}
+#fs{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh;background:#0b1622;display:none;flex-direction:column;z-index:9}#fs.on{display:flex}#bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;color:#fff;background:#14304f}#bar b{order:-1;flex:1 1 100%;font-size:13px;text-align:center}@media(min-width:700px){#bar b{order:0;flex:1 1 140px;text-align:left}}#fs.bare #bar{display:none}#bar button{background:#2d6f9f;color:#fff;border:0;border-radius:8px;padding:8px 11px;font-size:14px;cursor:pointer}
+#stage{flex:1;min-height:0;overflow:auto;display:flex}#stage img{max-width:none;display:block;background:#fff;margin:auto;flex:none}
 </style></head><body><header><h1>${meta.club.replace(/[<>&]/g, "")}</h1><p>${meta.year}년 기록앨범 · 총 <span id="n"></span>쪽 · ${meta.made} 작성</p></header>
 <main><h2>색인</h2><div class="idx" id="idx"></div><h2>쪽 보기</h2><div class="th" id="th"></div></main>
-<div id="fs"><div id="bar"><button id="pv">◀ 이전</button><button id="nx">다음 ▶</button><b id="tt"></b><button id="zo">축소</button><button id="zi">확대</button><button id="fit">맞춤</button><button id="cl">닫기</button></div><div id="stage"><img id="im"></div></div>
+<div id="fs"><div id="bar"><button id="pv">◀ 이전</button><button id="nx">다음 ▶</button><b id="tt"></b><button id="zo">축소</button><button id="zi">확대</button><button id="fit">맞춤</button><button id="full">전체화면</button><button id="cl">닫기</button></div><div id="stage"><img id="im"></div></div>
 <script>
 const D=${data};const P=D.pages;let cur=0,zoom=0;const $=i=>document.getElementById(i);$("n").textContent=P.length;
 const idx=$("idx");let lm=null,ll=null;P.forEach((p,i)=>{if(p.major!==lm){lm=p.major;ll=null;const d=document.createElement("div");d.className="mj";d.textContent=p.major;idx.append(d)}
 if(p.mid!==ll){ll=p.mid;const a=document.createElement("a");a.innerHTML="<span></span><span>"+(i+1)+"쪽</span>";a.firstChild.textContent=p.mid;a.onclick=()=>open(i);idx.append(a)}
 if(p.minor){const a=document.createElement("a");a.className="mn";a.innerHTML="<span></span><span>"+(i+1)+"쪽</span>";a.firstChild.textContent=p.minor;a.onclick=()=>open(i);idx.append(a)}});
 P.forEach((p,i)=>{const f=document.createElement("figure");f.innerHTML="<img loading=lazy><figcaption></figcaption>";f.firstChild.src=p.img;f.lastChild.textContent=(i+1)+". "+(p.minor?p.mid+" · "+p.minor:p.mid);f.onclick=()=>open(i);$("th").append(f)});
-function fitZ(){const s=$("stage");zoom=Math.min(s.clientWidth-20,(s.clientHeight-20)*1080/1920)/1080;apply()}
-function apply(){$("im").style.width=Math.round(1080*zoom)+"px"}
+let fz=0;function fitZ(){const s=$("stage"),im=$("im"),r=(im.naturalWidth||1080)/(im.naturalHeight||1920);zoom=fz=Math.min(s.clientWidth,s.clientHeight*r)/1080;apply()}
+function apply(){$("im").style.width=Math.floor(1080*zoom)+"px"}
+const de=document.documentElement,isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function goFull(){const f=de.requestFullscreen||de.webkitRequestFullscreen;if(f&&!isFull()){try{const p=f.call(de);if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
+function outFull(){const f=document.exitFullscreen||document.webkitExitFullscreen;if(f&&isFull()){try{const p=f.call(document);if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
+function setBare(on){$("fs").classList.toggle("bare",on);fitZ()}
+function close_(){$("fs").classList.remove("on","bare");document.body.style.overflow="";outFull()}
 function show(i){cur=(i+P.length)%P.length;$("im").src=P[cur].img;$("tt").textContent=(cur+1)+" / "+P.length+" · "+(P[cur].minor?P[cur].mid+" · "+P[cur].minor:P[cur].mid);$("stage").scrollTop=0}
-function open(i){$("fs").classList.add("on");show(i);fitZ()}
-$("pv").onclick=()=>show(cur-1);$("nx").onclick=()=>show(cur+1);$("cl").onclick=()=>$("fs").classList.remove("on");$("zi").onclick=()=>{zoom*=1.25;apply()};$("zo").onclick=()=>{zoom/=1.25;apply()};$("fit").onclick=fitZ;
-addEventListener("keydown",e=>{if(!$("fs").classList.contains("on"))return;if(e.key==="ArrowLeft")show(cur-1);else if(e.key==="ArrowRight")show(cur+1);else if(e.key==="Escape")$("fs").classList.remove("on")});
+function open(i){$("fs").classList.add("on");document.body.style.overflow="hidden";goFull();show(i);fitZ()}
+$("pv").onclick=()=>show(cur-1);$("nx").onclick=()=>show(cur+1);$("cl").onclick=close_;$("full").onclick=()=>{goFull();setBare(true)};$("im").onload=fitZ;
+let tx=null,ty=0,swiped=false;$("stage").addEventListener("touchstart",e=>{swiped=false;tx=e.touches.length===1&&zoom<=fz*1.01?e.touches[0].clientX:null;if(tx!==null)ty=e.touches[0].clientY},{passive:true});
+$("stage").addEventListener("touchend",e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=true;show(cur+(dx<0?1:-1))}},{passive:true});
+$("stage").onclick=()=>{if(swiped){swiped=false;return}setBare(!$("fs").classList.contains("bare"))};
+document.addEventListener("fullscreenchange",()=>setTimeout(()=>{if(!isFull())$("fs").classList.remove("bare");if($("fs").classList.contains("on"))fitZ()},100));$("zi").onclick=()=>{zoom*=1.25;apply()};$("zo").onclick=()=>{zoom/=1.25;apply()};$("fit").onclick=fitZ;
+addEventListener("keydown",e=>{if(!$("fs").classList.contains("on"))return;if(e.key==="ArrowLeft")show(cur-1);else if(e.key==="ArrowRight")show(cur+1);else if(e.key==="Escape")close_()});
 addEventListener("resize",()=>{if($("fs").classList.contains("on"))fitZ()});
 <\/script></body></html>`;
   }
