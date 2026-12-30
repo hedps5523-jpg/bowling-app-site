@@ -1207,3 +1207,6 @@ body.phmode .alroot:not(.alph) .alcols{flex-direction:column;flex:none;gap:10px}
 #view .phrc.me .nm{color:#1a56c4}
 #view .phfi.me,#view .phlk.me{box-shadow:inset 0 0 0 2px #1a73e8}
 #view .phfi.me>b:first-child,#view .phlk.me>span:last-child{color:#1a56c4;font-weight:800}
+/* 기록조회 제목 줄의 연도 선택(전 화면 공통) */
+.pcmenusel.yr{min-width:0!important;margin-right:8px!important}
+body.phmode .topbar .phsec.yr{flex:0 0 auto!important;width:84px!important;max-width:84px!important;font-size:13.5px;padding:0 6px 0 8px!important}

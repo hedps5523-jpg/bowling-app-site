@@ -374,13 +374,14 @@
   const SMALLQ = () => { const w = window.innerWidth, h2 = window.innerHeight; return w > h2 && (Math.max(w, h2) <= 1100 || h2 <= 650); };
   const MOPEN = new Set(); // 펼친 월 (접힘이 기본)
   const toggleM = (k) => { MOPEN.has(k) ? MOPEN.delete(k) : MOPEN.add(k); KEEP_SCROLL = true; RENDER[current](); };
-  /* ---------- 기록조회(/records) 연도 선택: 고른 연도의 기록만 조회. 클럽관리 화면에는 적용 안 함 ---------- */
-  const gameYears = () => [...new Set([...S.games.map((g) => ynum(g.gameDate)), ynum(today())])].filter((y) => y > 0 && y <= ynum(today())).sort((a, b) => b - a);
-  const vy = () => { const ys = gameYears(); if (ys.includes(GS.vy)) return GS.vy; const rec = S.games.map((g) => ynum(g.gameDate)).filter((y) => y > 0 && y <= ynum(today())); return rec.length ? Math.max(...rec) : ynum(today()); }; // 기본: 기록이 있는 가장 최근 연도
+  /* ---------- 기록조회(/records) 연도 선택: 제목 줄의 선택 하나가 게임기록·회계장부·회비관리에 함께 적용. 클럽관리 화면에는 적용 안 함 ---------- */
+  const dataYears = () => [...new Set([...S.games.map((g) => ynum(g.gameDate)), ...S.ledger.map((e) => (e.date ? ynum(e.date) : 0)), ...S.fees.map((p) => p.year), ynum(today())])].filter((y) => y > 0 && y <= ynum(today())).sort((a, b) => b - a);
+  const vy = () => (dataYears().includes(GS.vy) ? GS.vy : ynum(today())); // 기본: 해당 연도
+  const noData = () => { const y = vy(), ys = dataYears().filter((x) => x < y); return VIEWONLY && !S.games.some((g) => ynum(g.gameDate) === y) ? `${y}년 기록이 아직 없습니다.` + (ys.length ? ` 위에서 ${ys[0]}년을 고르면 지난 기록을 봅니다.` : "") : "조회된 자료가 없습니다."; };
   const yf = (list) => (VIEWONLY ? list.filter((g) => ynum(g.gameDate) === vy()) : list);
   const qView = (opts) => { if (!VIEWONLY) return opts; const y = vy(), cy = ynum(today()); return opts.filter((o) => o[1] === y || (y === cy && o[1] === cy + 1)); };
-  const yearOpts = () => gameYears().map((y) => [String(y), `${y}년`]);
-  const setViewYear = (v) => { GS.vy = +v; if (GS.report !== "개인기록") GS.linked = null; GS.recShown = false; };
+  const setViewYear = (v) => { GS.vy = +v; if (GS.report !== "개인기록") GS.linked = null; GS.recShown = false; FS.month = null; LS.month = null; LS.showAll = false; QS.all = false; QS.fsel = 0; QS.year = 0; QS.open.clear(); };
+  const yearSelect = (cls) => { const e = h("select", { class: cls, "aria-label": "조회 연도", onchange: (ev) => { setViewYear(ev.target.value); render(); } }, dataYears().map((y) => h("option", { value: String(y) }, `${y}년`))); e.value = String(vy()); return e; };
   function renderGames(quarterOnly) {
     const games = tbGames(), stat = statGames(), groups = weekGroups(yf(games)), mm = byId();
     const inMode = inputMode() && !quarterOnly;
@@ -439,9 +440,8 @@
         : sel(linkedOpts, GS.linked, (v) => { GS.linked = v; draw(); });
       const sortSel = report === "순위표" ? sel(["평균점수", "최고점수", "게임수"], GS.sort, (v) => { GS.sort = v; draw(); }) : null;
       const qEdit = quarterOnly && inputMode();
-      const ySel = VIEWONLY ? sel(yearOpts(), String(vy()), (v) => { setViewYear(v); draw(); }) : null;
       const noLinked = VIEWONLY && report === "순위표"; // 순위표의 '기준(연도)' 칸은 연도 선택이 대신함
-      queryCard = card(ySel, rSel, noLinked ? null : lab(linkedLabel), noLinked ? null : lSel, sortSel ? lab("정렬") : null, sortSel, btn("조회", draw, "pri"),
+      queryCard = card(rSel, noLinked ? null : lab(linkedLabel), noLinked ? null : lSel, sortSel ? lab("정렬") : null, sortSel, btn("조회", draw, "pri"),
         qEdit ? btn("조정에버 저장", saveQuarter, "pri") : null, spacer(), qEdit ? h("span", { class: "tbbadge" }, "수정모드 : 조정에버 칸 입력 가능") : null);
     }
 
@@ -465,7 +465,7 @@
       const refs = highRefs(list.filter((g) => ynum(g.gameDate) === (VIEWONLY ? vy() : ynum(today())) && g.gameDate <= today()));
       body = table({ headers: ["게임일", "1G", "2G", "3G", "4G", "평균", "에버편차", "비고"],
         rows: list.map((g) => [weekLabel(g.gameDate), "", "", "", "", fmt1(gavg(g)), deviation(gavg(g), qBase(m, g.gameDate)), g.note]),
-        weights: [198, 124, 124, 124, 124, 148, 162, 248], custom: (r, c) => (c >= 1 && c <= 4 ? scoreCell(list[r], c, refs) : null) }) || empty("조회된 자료가 없습니다.");
+        weights: [198, 124, 124, 124, 124, 148, 162, 248], custom: (r, c) => (c >= 1 && c <= 4 ? scoreCell(list[r], c, refs) : null) }) || empty(noData());
     } else if (report === "모임기록") {
       const g0 = groups.find((g) => g.key === GS.linked);
       title = `모임 기록 · ${g0 ? g0.label : ""}`;
@@ -474,7 +474,7 @@
       body = table({ headers: ["회원명(에버)", "1G", "2G", "3G", "4G", "평균", "에버편차", "비고"],
         rows: list.map((g) => [nameWithAvg(mm.get(g.memberId), g.gameDate), "", "", "", "", fmt1(gavg(g)), deviation(gavg(g), qBase(mm.get(g.memberId), g.gameDate)), noteOf(g, roles)]),
         weights: [256, 118, 118, 118, 118, 140, 152, 236], isMe: (r) => list[r].memberId === myId(),
-        cellBg: (r) => ROW_BG[(roles.get(list[r].recordId) || {}).role], custom: (r, c) => (c >= 1 && c <= 4 ? scoreCell(list[r], c, refs, roles) : null) }) || empty("조회된 자료가 없습니다.");
+        cellBg: (r) => ROW_BG[(roles.get(list[r].recordId) || {}).role], custom: (r, c) => (c >= 1 && c <= 4 ? scoreCell(list[r], c, refs, roles) : null) }) || empty(noData());
     } else if (report === "최근 기록") {
       // 기간(전체 / 최근 n주): 가장 최근 주차부터 거꾸로 n주
       const RW = recWin(groups, GS.linked), { gs, inWin, perLabel, range, year } = RW;
@@ -491,7 +491,7 @@
       const btbl = table({ headers: ["순번", "회원명(에버)", "누적에버", "출석일수", "최근에버", "최근게임"],
         rows: ids.map((id, i) => { const l = yearGames.get(id), w = winGames.get(id) || []; return [String(i + 1), nameWithAvg(mm.get(id), yearEndRef(year)), fmt1(recAvg(cumGames.get(id) || l)), String(new Set(l.map((g) => g.gameDate)).size), w.length ? fmt1(recAvg(w)) : "-", w.length ? String(lcount(w)) : "-"]; }),
         weights: [60, 170, 100, 100, 110, 110], selectedRow: ids.indexOf(GS.recMember), isMe: (r) => ids[r] === myId(), cellBg: (r, c) => (c >= 4 ? "#FFF4D6" : null),
-        onClick: (i) => { GS.recMember = ids[i]; RENDER[current](); } }) || empty("조회된 자료가 없습니다.");
+        onClick: (i) => { GS.recMember = ids[i]; RENDER[current](); } }) || empty(noData());
       // 선택한 회원의 기록: 게임일별 1줄씩, 최근 주차부터 (위·아래로 드래그)
       const sm = mm.get(GS.recMember);
       const cdet = h("div", { class: "tbdetail tbrecent" }, h("b", { class: "tbdh" }, sm ? [nameWithAvg(sm, yearEndRef(year)), h("span", { class: "rcper" }, `${perLabel} 기록${range ? ` (${range})` : ""}`)] : "회원을 선택하세요"));
@@ -514,7 +514,7 @@
       const rtbl = table({ headers: ["순위", "회원명(기준에버)", "등급", "게임수", "평균점수", "최고점수", "에버편차"],
         rows: rows.map((r, i) => [String(i + 1), nameWithAvg(r.m, yearEndRef(year)), (r.m && r.m.grade) || "-", String(r.cnt), fmt1(r.avg), String(r.best), deviation(r.avg, qBase(r.m, yearEndRef(year)))]),
         weights: [90, 250, 140, 110, 140, 140, 140], selectedRow: rows.findIndex((r) => r.m && r.m.memberId === GS.rankMember), isMe: (i) => !!rows[i].m && rows[i].m.memberId === myId(),
-        onClick: (i) => { GS.rankMember = rows[i].m.memberId; RENDER[current](); } }) || empty("조회된 자료가 없습니다.");
+        onClick: (i) => { GS.rankMember = rows[i].m.memberId; RENDER[current](); } }) || empty(noData());
       const wm = mm.get(GS.rankMember);
       const rdet = h("div", { class: "tbdetail" }, h("b", { class: "tbdh" }, wm ? `${wm.name} · ${year}년 상세내역` : "회원을 선택하세요"));
       const mine = stat.filter((g) => g.memberId === GS.rankMember && ynum(g.gameDate) === year);
@@ -638,7 +638,7 @@
         if (up) { e.title = upTip(up); e.placeholder = `+${up.toFixed(1)}`; if (!e.value) e.classList.add("up"); e.oninput = () => e.classList.toggle("up", !e.value); }
         e.onclick = (ev) => ev.stopPropagation();
         return e;
-      } }) || empty("조회된 자료가 없습니다.");
+      } }) || empty(noData());
     // A영역: 선택 회원의 분기 월별 상세내역
     const who = mm.get(GS.qMember);
     const summary = (lbl, recs) => {
@@ -672,9 +672,11 @@
     if (!LS.date) LS.date = today();
     const keys = new Set(all.map((e) => mkey(e.date))); keys.add(mkey(today()));
     const latest = all.reduce((a, e) => (e.date > a ? e.date : a), ""); if (latest) keys.add(mkey(addDays(latest, 1)));
+    const view1 = VIEWONLY && !inMode, vyr = view1 ? String(vy()) : ""; // 기록조회: 고른 연도의 달만
+    if (view1) { [...keys].forEach((k) => { if (!k.startsWith(vyr)) keys.delete(k); }); if (!keys.size) keys.add(vyr + "-01"); }
     const monthKeys = [...keys].sort().reverse();
     if (!monthKeys.includes(LS.month)) LS.month = monthKeys[0];
-    const mLabel = (k) => (ynum(k + "-01") === ynum(today()) ? `${+k.slice(5)}월` : k);
+    const mLabel = (k) => (view1 || ynum(k + "-01") === ynum(today()) ? `${+k.slice(5)}월` : k);
     const signed = (e) => (e.type === "수입" ? e.amount : -e.amount);
 
     let inputCard = null, queryCard = null;
@@ -698,11 +700,12 @@
     let list;
     if (from) list = all.filter((e) => e.date >= from).sort(sortAsc);
     else if (windowStart) list = all.filter((e) => e.date >= windowStart && e.date <= today()).sort((a, b) => -sortAsc(a, b));
-    else list = (LS.showAll || !key ? all : all.filter((e) => mkey(e.date) === key)).slice().sort(sortAsc);
+    else list = (LS.showAll || !key ? (view1 ? all.filter((e) => e.date.startsWith(vyr)) : all) : all.filter((e) => mkey(e.date) === key)).slice().sort(sortAsc);
     const income = list.filter((e) => e.type === "수입").reduce((a, e) => a + e.amount, 0), expense = list.filter((e) => e.type === "지출").reduce((a, e) => a + e.amount, 0);
     const firstOfMonth = key ? key + "-01" : null;
     const carry = from ? all.filter((e) => e.date < from).reduce((a, e) => a + signed(e), 0)
       : windowStart ? all.filter((e) => e.date < windowStart).reduce((a, e) => a + signed(e), 0)
+      : (view1 && LS.showAll) ? all.filter((e) => e.date < vyr + "-01-01").reduce((a, e) => a + signed(e), 0)
       : (!firstOfMonth || LS.showAll) ? 0 : all.filter((e) => e.date < firstOfMonth).reduce((a, e) => a + signed(e), 0);
     const tbl = table({ headers: ["번호", "일자", "구분", "내역", "금액", "비고"], rows: list.map((e, i) => [String(i + 1), fdate(e.date), e.type, e.category, won(e.amount), e.note]),
       weights: [40, 100, 50, 85, 95, 430], aligns: [0, 0, 0, 0, 2, 1], selectedRow: list.findIndex((e) => LS.editing > 0 && e.ledgerId === LS.editing),
@@ -788,13 +791,13 @@
     FS.start = FS.end = Math.min(12, Math.max(1, next));
   };
   function renderFees() {
-    const cy = ynum(today()), inMode = inputMode(), year = inMode ? cy : (FS.year || cy), tm = mnum(today()); // 조회 화면은 연도를 바꿔 전년도 회비도 볼 수 있음
+    const cy = ynum(today()), inMode = inputMode(), year = inMode ? cy : VIEWONLY ? vy() : (FS.year || cy), tm = mnum(today()); // 조회 화면은 연도를 바꿔 전년도 회비도 볼 수 있음
     const fYears = [...new Set([cy, ...S.fees.map((p) => p.year).filter((y) => y > 0 && y <= cy)])].sort((a, b) => b - a);
     const members = activeMembers().filter((m) => !m.feeExempt);
     const allPays = S.fees, pays = allPays.filter((p) => p.year === year);
     if (!members.some((m) => m.memberId === FS.member)) FS.member = meDef(members.map((m) => m.memberId)) || (members.length ? members[0].memberId : null);
     if (inMode) autoStartMonth(members, year, tm);
-    if (FS.start == null) FS.start = tm; if (FS.end == null) FS.end = tm; if (!FS.date) FS.date = today(); if (!FS.month) FS.month = tm;
+    if (FS.start == null) FS.start = tm; if (FS.end == null) FS.end = tm; if (!FS.date) FS.date = today(); if (!FS.month) FS.month = year < cy ? 12 : tm;
     const months = Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}월`]);
     let inputCard = null, queryCard = null;
     if (inMode) {
@@ -806,7 +809,7 @@
       inputCard = card(lab("회원명"), sel(members.map((m) => [m.memberId, m.name]), FS.member, (v) => { FS.member = +v; renderFees(); }), lab("선납"), pre, lab("시작월"), sSel, lab("종료월"), eSel,
         lab("납부일"), dIn, lab("비고"), nIn, btn("회비 등록", savePay, "pri"), btn("수정", openModify));
     } else {
-      queryCard = card(fYears.length > 1 ? lab("연도") : null, fYears.length > 1 ? sel(fYears.map((y) => [String(y), `${y}년`]), String(year), (v) => { FS.year = +v; FS.month = +v < cy ? 12 : tm; renderFees(); }) : null, lab("조회월"), sel(months, String(FS.month), (v) => { FS.month = +v; renderFees(); }), btn("회비 현황 조회", renderFees), h("span", { class: "tbsum", id: "tbFsum" }));
+      queryCard = card(!VIEWONLY && fYears.length > 1 ? lab("연도") : null, !VIEWONLY && fYears.length > 1 ? sel(fYears.map((y) => [String(y), `${y}년`]), String(year), (v) => { FS.year = +v; FS.month = +v < cy ? 12 : tm; renderFees(); }) : null, lab("조회월"), sel(months, String(FS.month), (v) => { FS.month = +v; renderFees(); }), btn("회비 현황 조회", renderFees), h("span", { class: "tbsum", id: "tbFsum" }));
     }
     const month = inMode ? tm : FS.month;
     const dueMonth = year < ynum(today()) ? 12 : year === ynum(today()) ? tm : 0, displayMonth = Math.max(month, dueMonth);
@@ -1267,10 +1270,9 @@
     else if (rep === "분기에버") lopts = qOpts.map((o) => [o[0], o[0]]);
     if (rep !== "순위표" && !lopts.some((o) => o[0] === GS.linked)) GS.linked = rep === "최근 기록" ? (lopts.some((o) => o[0] === "3개월") ? "3개월" : lopts[lopts.length - 1][0]) : rep === "분기에버" ? defQuarter(qOpts) : (rep === "개인기록" && myMid(lopts)) || (lopts[0] || [""])[0]; // 개인기록 첫 화면: 로그인한 회원 본인
     const repSel = fsel(reports, rep, (v) => { GS.report = v; GS.linked = null; GS.recShown = false; QS.open.clear(); phqGames(); });
-    const ySel = VIEWONLY ? fsel(yearOpts(), String(vy()), (v) => { setViewYear(v); QS.open.clear(); phqGames(); }) : null;
     const bar = rep === "순위표"
       ? fbar(repSel, fsel(["전회원", "남자", "여자"], QS.rk, (v) => { QS.rk = v; phqGames(); }), fsel(["전분기", "1분기", "2분기", "3분기", "4분기", "상반기", "하반기"], QS.period, (v) => { QS.period = v; phqGames(); }), refreshBtn())
-      : fbar(ySel, repSel, rep === "최근 기록" ? h("button", { type: "button", class: "phfsel phdd", onclick: (ev) => { ev.stopPropagation(); openDrop(ev.currentTarget, lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }); } }, `기간 ${GS.linked}`) : fsel(lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }), refreshBtn());
+      : fbar(repSel, rep === "최근 기록" ? h("button", { type: "button", class: "phfsel phdd", onclick: (ev) => { ev.stopPropagation(); openDrop(ev.currentTarget, lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }); } }, `기간 ${GS.linked}`) : fsel(lopts, GS.linked, (v) => { GS.linked = v; QS.open.clear(); phqGames(); }), refreshBtn());
     const meKey = { 순위표: "r", 분기에버: "q" }[rep]; if (meKey && GS.meOpen !== rep + "|" + GS.linked + "|" + QS.period) { GS.meOpen = rep + "|" + GS.linked + "|" + QS.period; if (myId() != null && !QS.open.size) QS.open.add(meKey + myId()); } // 순위표·분기에버: 처음에는 본인 카드를 펼쳐 둠
     const body = [];
     const card = (key, head, detail, extraCls = "") => { const open = QS.open.has(key); return h("div", { class: "phrc" + (open ? " open" : "") + (extraCls ? " " + extraCls : "") }, h("div", { class: "phrh", onclick: () => toggleOpen(key) }, ...head, h("i", { class: "chev" }, open ? "︿" : "﹀")), open ? detail() : null); };
@@ -1327,9 +1329,9 @@
       const year = VIEWONLY ? vy() : QS.year || y0, curQ = Math.floor((mnum(today()) - 1) / 3) + 1;
       const pl = QS.period === "전분기" ? "전체" : QS.period;
       // 연도: 오른쪽 '2026년 전체'를 눌러 전년도 이전 기록으로 바꿔 조회 (기록은 연도별로 계속 보관)
-      const yrSel = h("select", { class: "phyr", style: "border:0;background:transparent;font:inherit;color:inherit;text-align:right;text-align-last:right;padding:0 2px;max-width:100%", onchange: (e) => { QS.year = +e.target.value; if (VIEWONLY) setViewYear(e.target.value); QS.open.clear(); phqGames(); } },
+      const yrSel = h("select", { class: "phyr", style: "border:0;background:transparent;font:inherit;color:inherit;text-align:right;text-align-last:right;padding:0 2px;max-width:100%", onchange: (e) => { QS.year = +e.target.value; QS.open.clear(); phqGames(); } },
         [...new Set([...games.map((g) => ynum(g.gameDate)), y0])].filter((y) => y > 0).sort((a, b) => b - a).map((y) => { const o = h("option", { value: String(y) }, `${y}년 ${pl}`); if (y === year) o.selected = true; return o; }));
-      body.push(pTitle("랭킹 현황", QS.rk, yrSel)); // 휴대폰 순위표는 칸이 좁아 연도를 이 제목 줄에서 고름
+      body.push(pTitle("랭킹 현황", QS.rk, VIEWONLY ? `${year}년 ${pl}` : yrSel)); // 기록조회는 제목 줄의 연도를 따름
       body.push(h("div", { class: "phrkhead" }, h("span", {}), h("span", { class: "hn" }, "회원명"), ["게임수", "총에버", "최고게임", "편차"].map((x) => h("span", { class: "hv" }, x)))); // 필드명 줄 (고정)
       const agg = new Map();
       stat.filter((g) => ynum(g.gameDate) === year && mnum(g.gameDate) >= P[0] && mnum(g.gameDate) <= P[1]).forEach((g) => { const m = mm.get(g.memberId); if (!m) return; if (QS.rk === "남자" && m.gender !== "MALE") return; if (QS.rk === "여자" && m.gender !== "FEMALE") return; if (!agg.has(g.memberId)) agg.set(g.memberId, []); agg.get(g.memberId).push(g); });
@@ -1342,7 +1344,7 @@
               ...[1, 2, 3, 4].filter((q) => q <= (year === y0 ? curQ : 4)).map((q) => { const rs = r.l.filter((g) => Math.floor((mnum(g.gameDate) - 1) / 3) + 1 === q), qb = qBase(r.m, ymd(year, q * 3 - 2, 1)), c = rs.reduce((a, g) => a + cnt(g), 0); if (!c) return null; const av = recAvg(rs), d = qb > 0 ? av - qb : null; return h("tr", { class: "qtap", onclick: (e) => { e.stopPropagation(); rankQuarterPopup(r.m, year, q, r.l, mm); } }, h("td", {}, `${q}분기(${qb || "-"})`), h("td", {}, String(c)), h("td", {}, av.toFixed(1)), h("td", {}, String(Math.max(...rs.map(smax)))), h("td", { class: devCls(d) }, d == null ? "-" : sgn1(d))); })))), "rank" + (r.m.memberId === myId() ? " me" : "")));
         });
     }
-    if (body.length <= (rep === "순위표" ? 2 : 1)) body.push(h("div", { class: "phempty" }, "조회된 자료가 없습니다."));
+    if (body.length <= (rep === "순위표" ? 2 : 1)) body.push(h("div", { class: "phempty" }, noData()));
     phRootF(rep === "순위표" ? 3 : 2, bar, ...body);
     if (rep === "순위표") { const scEl = view.querySelector(".phscroll"), hd = view.querySelector(".phrkhead"); if (scEl && hd) hd.style.paddingRight = parseFloat(getComputedStyle(hd).paddingRight) + (scEl.offsetWidth - scEl.clientWidth) + "px"; } // 스크롤바가 있는 기기에서도 필드명 줄이 목록과 맞게
   }
@@ -1351,17 +1353,19 @@
   function phqLedger() {
     const all = S.ledger.filter((e) => e.date), signed = (e) => (e.type === "수입" ? e.amount : -e.amount);
     const keys = new Set(all.map((e) => e.date.slice(0, 7))); keys.add(today().slice(0, 7));
+    const vyr = VIEWONLY ? String(vy()) : "";
+    if (vyr) { [...keys].forEach((k) => { if (!k.startsWith(vyr)) keys.delete(k); }); if (!keys.size) keys.add(vyr + "-01"); }
     const mk = [...keys].sort().reverse(); if (!mk.includes(LS.month) || QS.all) LS.month = mk[0]; // 전체 탭 선택 시 월 선택 필드에 가장 최근 월 표시
-    const list = (QS.all ? all : all.filter((e) => e.date.startsWith(LS.month))).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ledgerId - b.ledgerId));
+    const list = (QS.all ? (vyr ? all.filter((e) => e.date.startsWith(vyr)) : all) : all.filter((e) => e.date.startsWith(LS.month))).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ledgerId - b.ledgerId));
     const inc = list.filter((e) => e.type === "수입").reduce((a, e) => a + e.amount, 0), exp = list.filter((e) => e.type === "지출").reduce((a, e) => a + e.amount, 0);
-    const end = QS.all ? null : monthEnd(+LS.month.slice(0, 4), +LS.month.slice(5));
+    const end = QS.all ? (vyr ? vyr + "-12-31" : null) : monthEnd(+LS.month.slice(0, 4), +LS.month.slice(5));
     const total = all.filter((e) => !end || e.date <= end).reduce((a, e) => a + signed(e), 0);
     const selE = list.find((e) => e.ledgerId === QS.lsel);
     const items = list.map((e) => h("div", { class: "phle" + (e.ledgerId === QS.lsel ? " sel" : ""), onclick: () => { QS.lsel = e.ledgerId; phqLedger(); } },
       h("div", { class: "l1" }, h("b", {}, fdate(e.date)), h("span", { class: "tag " + (e.type === "수입" ? "in" : "out") }, e.type), h("b", { class: "amt" }, won(e.amount) + "원")),
       h("div", { class: "l2" }, `${e.category}${e.note ? " – " + e.note : ""}`)));
     const tile = (ic, cls, lb, v, big) => h("div", { class: "phti" + (big ? " big" : "") }, h("i", { class: cls }, ic), h("div", {}, h("small", {}, lb), h("b", { class: cls }, v)));
-    phRootF(2, h("div", { class: "phlbar" }, fsel(mk.map((k) => [k, ynum(k + "-01") === ynum(today()) ? `${+k.slice(5)}월` : k]), LS.month, (v) => { LS.month = v; QS.all = false; phqLedger(); }),
+    phRootF(2, h("div", { class: "phlbar" }, fsel(mk.map((k) => [k, vyr || ynum(k + "-01") === ynum(today()) ? `${+k.slice(5)}월` : k]), LS.month, (v) => { LS.month = v; QS.all = false; phqLedger(); }),
       h("button", { type: "button", class: "phpillbtn" + (QS.all ? "" : " on"), onclick: () => { QS.all = false; phqLedger(); } }, "월별"), h("button", { type: "button", class: "phpillbtn" + (QS.all ? " on" : ""), onclick: () => { QS.all = true; phqLedger(); } }, "전체")),
       h("div", { class: "phqt center" }, h("b", {}, QS.all ? "전체 장부 현황" : "월별 장부 현황")),
       h("div", { class: "phllist2" }, items.length ? items : h("div", { class: "phempty" }, "해당 장부 내역이 없습니다.")),
@@ -1372,7 +1376,7 @@
 
   /* ---- 회비 ---- */
   function phqFees() {
-    const cy = ynum(today()), year = QS.fyear || cy, past = year < cy, tm = past ? 12 : mnum(today()), members = activeMembers().filter((m) => !m.feeExempt); // 전년도는 12월까지 모두 지난 달로 봄
+    const cy = ynum(today()), year = VIEWONLY ? vy() : QS.fyear || cy, past = year < cy, tm = past ? 12 : mnum(today()), members = activeMembers().filter((m) => !m.feeExempt); // 전년도는 12월까지 모두 지난 달로 봄
     const ST = { 완납: "ok", 정상: "ok", 예정: "soon", 미납: "no" };
     const rows = members.map((m) => {
       const prior = S.fees.filter((p) => p.memberId === m.memberId), pays = prior.filter((p) => p.year === year), by = new Map(pays.map((p) => [p.month, p]));
@@ -1393,7 +1397,7 @@
         h("b", { class: "sec" }, "메모"), h("div", { class: "memo" }, (cp && cp.note) || (r.pays.length ? r.pays[r.pays.length - 1].note : "") || "-"));
     }
     const fYears = [...new Set([cy, ...S.fees.map((p) => p.year).filter((y) => y > 0 && y <= cy)])].sort((a, b) => b - a);
-    const ySel = fYears.length > 1 ? h("select", { class: "phyr", style: "border:1px solid #cfd8e3;border-radius:8px;background:#fff;font:inherit;font-size:14px;padding:3px 6px;margin-left:8px", onchange: (e) => { QS.fyear = +e.target.value; QS.fsel = 0; phqFees(); } }, fYears.map((y) => { const o = h("option", { value: String(y) }, `${y}년`); if (y === year) o.selected = true; return o; })) : null;
+    const ySel = !VIEWONLY && fYears.length > 1 ? h("select", { class: "phyr", style: "border:1px solid #cfd8e3;border-radius:8px;background:#fff;font:inherit;font-size:14px;padding:3px 6px;margin-left:8px", onchange: (e) => { QS.fyear = +e.target.value; QS.fsel = 0; phqFees(); } }, fYears.map((y) => { const o = h("option", { value: String(y) }, `${y}년`); if (y === year) o.selected = true; return o; })) : null;
     phRootF(1, h("div", { class: "phqt center" }, h("b", {}, past ? `${year}년 회비 현황` : "회비 현황"), ySel), h("div", { class: "phflist" }, items.length ? items : h("div", { class: "phempty" }, "회원 자료가 없습니다.")), det);
   }
 
@@ -1527,7 +1531,7 @@
       $("authStatus").textContent = "";
       /* 상단 제목: 가운데 문구는 고정, 바로 옆 드롭메뉴로 구역 선택 (기존 드롭메뉴 줄은 없앰) */
       const an = $("appName"); an.textContent = ""; an.classList.add("phtitle");
-      an.append(h("span", { class: "phtt" }, VIEWONLY ? "기록 조회" : "클럽관리"), secSel);
+      an.append(h("span", { class: "phtt" }, VIEWONLY ? "기록 조회" : "클럽관리"), ...(VIEWONLY ? [yearSelect("phsec yr")] : []), secSel);
       const oldT = document.querySelector(".appbar .topbar > .phtools"); if (oldT) oldT.remove();
       if (tools.childNodes.length) { tools.classList.add("phtbar"); $("burger").before(tools); }
       $("pchead").hidden = true;
@@ -1540,7 +1544,7 @@
       const ms = h("select", { class: "pcmenusel", "aria-label": "메뉴 선택" }, VM.map(([k, t]) => h("option", { value: k }, t)));
       ms.value = VM.some(([k]) => k === current) ? current : "games"; ms.onchange = () => go(ms.value);
       $("authStatus").textContent = me ? `조회 · ${mgr}` : ""; $("logoutBtn").style.display = "none";
-      $("pchead").hidden = false; $("appName").textContent = ""; $("appName").append(ms);
+      $("pchead").hidden = false; $("appName").textContent = ""; $("appName").append(yearSelect("pcmenusel yr"), ms);
       return;
     }
     nav.append(h("button", { class: "tbbtn file pcbtn", type: "button", onclick: (e) => openFileMenu(e.currentTarget) }, "FILE"));
