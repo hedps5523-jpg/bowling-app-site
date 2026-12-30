@@ -602,10 +602,13 @@
     root(inputCard, batchRow, queryCard, inMode ? null : h("div", { class: "tbtitle" }, title), h("div", { class: "tbbody" }, body));
   }
 
-  /* 분기가 끝나(조정에버 입력 가능) 분기 누적에버가 기준에버보다 높은 회원 → 조정에버 칸 강조(값이 있어도 계속). 반환: 점수차(대상이 아니면 0).
-     조정에버 칸은 저장값이 없으면 기준에버를 기본으로 보여 줌 */
-  const adjUp = (open, base, avg, recs) => { if (!open || !(base > 0) || !recs.some((g) => cnt(g) > 0)) return 0; const d = Math.round((avg - base) * 10) / 10; return d > 0 ? d : 0; };
-  const upTip = (d) => `누적에버가 기준에버보다 +${d.toFixed(1)} 높아요.`;
+  /* 분기가 끝나(조정에버 입력 가능) 조정에버 기본값 = 기준에버 + 가산점. 가산점은 (누적에버 − 기준에버) 편차로 정함: 3점↑ +5, 7점↑ +10, 13점↑ +15, 17점↑ +20.
+     가산점이 있는 회원은 칸 강조(값이 저장돼 있어도). adjUp 반환: 편차(가산 대상이 아니면 0) */
+  const devOf = (base, avg, recs) => (base > 0 && recs.some((g) => cnt(g) > 0) ? Math.round((avg - base) * 10) / 10 : 0);
+  const upStep = (d) => (d >= 17 ? 20 : d >= 13 ? 15 : d >= 7 ? 10 : d >= 3 ? 5 : 0);
+  const adjDef = (base, avg, recs) => (base > 0 ? base + upStep(devOf(base, avg, recs)) : 0);
+  const adjUp = (open, base, avg, recs) => { const d = devOf(base, avg, recs); return open && upStep(d) ? d : 0; };
+  const upTip = (d) => `누적에버가 기준에버보다 +${d.toFixed(1)} 높아 +${upStep(d)}점 대상이에요.`;
   function renderQuarter(o, stat, games) {
     const [label, y, q] = o, mm = byId();
     const act = activeMembers();
@@ -619,7 +622,7 @@
       const base = sqCarry(m.memberId, y, q) ?? m.currentBaseAverage;
       const recs = stat.filter((g) => g.memberId === m.memberId && ynum(g.gameDate) === y && months.includes(mnum(g.gameDate)));
       const cavg = quarterCum(m.memberId, y, stat, recs);
-      return { id: m.memberId, base: base > 0 ? base : 0, avg: cavg, up: adjUp(QA.isOpen(dates, y, q), base, cavg, recs), cells: ["", m.name, m.grade || "-", base > 0 ? String(base) : "-", fmt1(cavg), inProgress ? "진행중" : adj != null ? String(adj) : QA.isOpen(dates, y, q) && base > 0 ? String(base) : ""] };
+      return { id: m.memberId, base: base > 0 ? base : 0, avg: cavg, up: adjUp(QA.isOpen(dates, y, q), base, cavg, recs), cells: ["", m.name, m.grade || "-", base > 0 ? String(base) : "-", fmt1(cavg), inProgress ? "진행중" : adj != null ? String(adj) : QA.isOpen(dates, y, q) && base > 0 ? String(adjDef(base, cavg, recs)) : ""] };
     }).sort((a, b) => b.base - a.base || b.avg - a.avg || ko.compare(a.cells[1], b.cells[1])); // 1차 책정 기준에버, 2차 분기 누적에버
     const editable = inputMode(), open = QA.isOpen(dates, y, q);
     let title = `분기 기준에버 · ${label}`;
@@ -1107,7 +1110,7 @@
     const list = h("div", { class: "phqlist" });
     rows.forEach((r) => {
       const k = `${y}-${q}-${r.m.memberId}`;
-      const inp = h("input", { class: "phadj" + (open ? "" : " lock"), inputmode: "numeric", maxlength: "3", value: inProgress ? "진행중" : (GS.draft[k] ?? (r.adj != null ? String(r.adj) : open && r.base > 0 ? String(r.base) : "")), placeholder: open ? "" : "잠김" });
+      const inp = h("input", { class: "phadj" + (open ? "" : " lock"), inputmode: "numeric", maxlength: "3", value: inProgress ? "진행중" : (GS.draft[k] ?? (r.adj != null ? String(r.adj) : open && r.base > 0 ? String(adjDef(r.base, r.avg, r.recs)) : "")), placeholder: open ? "" : "잠김" });
       inp.disabled = !open; inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 3); GS.draft[k] = inp.value; };
       if (r.up) { inp.title = upTip(r.up); inp.classList.add("up"); }
       const isOpen = QP.open.has(r.m.memberId);
@@ -1132,8 +1135,8 @@
     async function saveQ() {
       if (!canIn()) return;
       if (!QA.isOpen(dates, y, q)) return toast(`조정에버는 ${mnum(from)}월 ${dnum(from)}일부터 입력할 수 있습니다.`);
-      // 화면에 보이는 값(저장값, 없으면 기본 기준에버)을 가로 화면과 같이 모두 저장
-      rows.forEach((r) => { const k = `${y}-${q}-${r.m.memberId}`, v = r.adj ?? r.base; if (GS.draft[k] == null && v > 0) GS.draft[k] = String(v); });
+      // 화면에 보이는 값(저장값, 없으면 기준에버+가산점)을 가로 화면과 같이 모두 저장
+      rows.forEach((r) => { const k = `${y}-${q}-${r.m.memberId}`, v = r.adj ?? adjDef(r.base, r.avg, r.recs); if (GS.draft[k] == null && v > 0) GS.draft[k] = String(v); });
       const ops = [];
       const [ny, nq] = nextQ(y, q);
       Object.entries(GS.draft).forEach(([k, v]) => { const [yy, qq, id] = k.split("-").map(Number); if (yy !== y || qq !== q) return; const n = /^\d+$/.test(String(v).trim()) ? +v : 0; if (n >= 1 && n <= 300) ops.push(...quarterOps(id, ny, nq, n)); });
@@ -1321,7 +1324,7 @@
       const [lb, y, q] = qOpts.find((o) => o[0] === GS.linked), months = [q * 3 - 2, q * 3 - 1, q * 3];
       body.push(h("div", { class: "phqcap" }, h("b", {}, "전회원"), h("span", {}, `${months[0]}~${months[2]}월`)));
       const qProg = y === y0 && q === Math.floor((mnum(today()) - 1) / 3) + 1 && !QA.isOpen(games.map((g) => g.gameDate), y, q); // 입력 화면과 같은 '진행중' 기준
-      const qOpen = QA.isOpen(games.map((g) => g.gameDate), y, q), adjShown = (r) => (r.adj != null ? String(r.adj) : qOpen && r.base > 0 ? String(r.base) : "-");
+      const qOpen = QA.isOpen(games.map((g) => g.gameDate), y, q), adjShown = (r) => (r.adj != null ? String(r.adj) : qOpen && r.base > 0 ? String(adjDef(r.base, r.avg, r.recs)) : "-");
       activeMembers().map((m) => { const base = sqCarry(m.memberId, y, q) ?? m.currentBaseAverage; const [ny, nq] = nextQ(y, q), adj = S.sq[`${m.memberId}|${ny}|${nq}`]; const recs = stat.filter((g) => g.memberId === m.memberId && ynum(g.gameDate) === y && months.includes(mnum(g.gameDate))); return { m, base, adj, recs, avg: quarterCum(m.memberId, y, stat, recs) }; })
         .sort((a, b) => b.base - a.base || b.avg - a.avg || ko.compare(a.m.name, b.m.name)).forEach((r) => { // 1차 책정 기준에버, 2차 분기 누적에버
           const row = (lbl, rs) => { const c = rs.reduce((a, g) => a + cnt(g), 0); if (!c) return [lbl, "—", "—", "—", "—", null]; const av = recAvg(rs), bw = rs.reduce((a, g) => a + qBase(mm.get(g.memberId), g.gameDate) * cnt(g), 0) / c; return [lbl, String(c), av.toFixed(1), String(Math.max(...rs.map(smax))), bw > 0 ? sgn1(av - bw) : "—", bw > 0 ? av - bw : null]; };
