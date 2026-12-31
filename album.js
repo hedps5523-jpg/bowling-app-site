@@ -338,7 +338,16 @@
     const y = Y(), q = Math.floor((mn(today()) - 1) / 3) + 1, decided = activeMembers().some((m) => S.sq[`${m.memberId}|${y}|${q}`] != null);
     return decided ? [y, q] : q > 1 ? [y, q - 1] : [y - 1, 4];
   }
-  const spanOf = (c) => { const y = yr(); if (c >= 1 && c <= 3) return [y, c, y, c + 1]; if (c === 4) return [y, 4, y + 1, 1]; const [ty, tq] = past() ? [y + 1, 1] : defaultQuarter(); return tq > 1 ? [ty, tq - 1, ty, tq] : [ty - 1, 4, ty, 1]; };
+  /* 지금 분기의 마지막 달 마지막 주 모임이 지나면 '끝난 분기' → 진행중 화면 대신 분기 에버 변동(책정) 화면 */
+  const curQuarterOver = () => {
+    const t = today(), y = Y(), lm = (Math.floor((mn(t) - 1) / 3) + 1) * 3, iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const count = new Map(); new Set(S.games.map((g) => g.gameDate).filter(Boolean)).forEach((x) => { const w = new Date(x + "T00:00:00").getDay(); count.set(w, (count.get(w) || 0) + 1); });
+    let usual = null, best = 0; count.forEach((v, k) => { if (v > best) { best = v; usual = k; } });
+    const d = new Date(y, lm, 0); if (usual != null) while (d.getDay() !== usual) d.setDate(d.getDate() - 1); // 마지막 달의 마지막 게임 요일
+    const rec = S.games.map((g) => g.gameDate || "").filter((x) => yearOf(x) === y && mn(x) === lm).sort().pop() || "";
+    return t > (rec > iso(d) ? rec : iso(d));
+  };
+  const spanOf = (choice) => { const y = yr(), c = choice || (y === Y() && curQuarterOver() ? Math.floor((mn(today()) - 1) / 3) + 1 : 0); if (c >= 1 && c <= 3) return [y, c, y, c + 1]; if (c === 4) return [y, 4, y + 1, 1]; const [ty, tq] = past() ? [y + 1, 1] : defaultQuarter(); return tq > 1 ? [ty, tq - 1, ty, tq] : [ty - 1, 4, ty, 1]; };
   const pageQuarter = (choice) => {
     const [sy, sq, ty, tq] = spanOf(choice), mm = mById();
     const carried = (id, fy, fq) => { let yy = fy, qq = fq; for (let i = 0; i < 8; i++) { const v = S.sq[`${id}|${yy}|${qq}`]; if (v != null) return v; if (qq === 1) { yy--; qq = 4; } else qq--; } return null; };
@@ -670,10 +679,10 @@ addEventListener("resize",refit);
     if (kind.startsWith("q@")) { // 분기에버 소분류: 지난 분기는 'q분기 기준·누적 → 다음 분기 책정', 지금 분기는 진행중 화면, 아직 오지 않은 분기는 없음
       const q = +kind.slice(2), cq = curQ();
       if (!(q >= 1 && q <= 4) || (yr() === Y() && q > cq)) return null;
-      if (yr() === Y() && q === cq) return Svc.quarterRows ? { label: `${q}분기 (진행중)`, make: () => pageQuarterNow() } : null;
+      if (yr() === Y() && q === cq && !curQuarterOver()) return Svc.quarterRows ? { label: `${q}분기 (진행중)`, make: () => pageQuarterNow() } : null;
       return { label: `${q}분기 (${q < 4 ? q + 1 + "분기" : "다음해 1분기"} 책정)`, make: () => pageQuarter(q) };
     }
-    if (kind === "qnow") return Svc.quarterRows ? { label: `진행중 분기에버 (${curQ()}분기)`, make: () => pageQuarterNow() } : null;
+    if (kind === "qnow") return Svc.quarterRows && !curQuarterOver() ? { label: `진행중 분기에버 (${curQ()}분기)`, make: () => pageQuarterNow() } : null;
     if (kind === "annual") return ledgerAll().length ? { label: `1년결산 (${yr()}년)`, make: () => pageLedgerAnnual() } : null;
     if (kind === "summary") { const m = curMonth(); return m ? { label: `월별 요약 (${m}월 기준)`, make: () => pageLedgerSummary() } : null; }
     if (kind === "month") { const m = curMonth(); return m ? { label: `${m}월 장부 상세`, make: () => pageLedgerMonth(m) } : null; }
