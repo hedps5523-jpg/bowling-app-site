@@ -666,7 +666,7 @@ addEventListener("resize",refit);
   const wkDay = (d) => { const wd = wkDate(d); return `${mn(wd)}/${pad2(dn(wd))}일`; };
   const masked = (fn) => { const old = AL.maskPhone; AL.maskPhone = true; try { return fn(); } finally { AL.maskPhone = old; } }; // 홈에서는 연락처 가운데 4자리를 항상 가림
   const boxPick = (kind) => {
-    const curMonth = () => { const months = [...new Set(ledgerAll().map((l) => mn(l.date)))].sort((a, b) => a - b); return months.length ? (months.includes(mn(today())) ? mn(today()) : months[months.length - 1]) : 0; };
+    const curMonth = () => { const months = [...new Set(ledgerAll().map((l) => mn(l.date)))].sort((a, b) => a - b); return months.length ? (!past() && months.includes(mn(today())) ? mn(today()) : months[months.length - 1]) : 0; };
     if (kind === "meet") { const ms = meetings(); const mt = ms[ms.length - 1]; return mt ? { label: `최근 모임 (${wkDay(mt.date)} ${mt.type})`, make: () => pageMeeting(mt) } : null; }
     if (kind.startsWith("meet@")) { const [, d, t] = kind.split("@"), mt = meetings().find((x) => x.date === d && x.type === t); return mt ? { label: `${wkDay(mt.date)} ${mt.type} 모임 결과`, make: () => pageMeeting(mt) } : null; }
     if (kind.startsWith("lm@")) { const m = +kind.slice(3); return ledgerAll().some((l) => mn(l.date) === m) ? { label: `${m}월 장부 상세`, make: () => pageLedgerMonth(m) } : null; }
@@ -682,7 +682,7 @@ addEventListener("resize",refit);
       if (yr() === Y() && q === cq && !curQuarterOver()) return Svc.quarterRows ? { label: `${q}분기 (진행중)`, make: () => pageQuarterNow() } : null;
       return { label: `${q}분기 (${q < 4 ? q + 1 + "분기" : "다음해 1분기"} 책정)`, make: () => pageQuarter(q) };
     }
-    if (kind === "qnow") return Svc.quarterRows && !curQuarterOver() ? { label: `진행중 분기에버 (${curQ()}분기)`, make: () => pageQuarterNow() } : null;
+    if (kind === "qnow") return Svc.quarterRows && !past() && !curQuarterOver() ? { label: `진행중 분기에버 (${curQ()}분기)`, make: () => pageQuarterNow() } : null;
     if (kind === "annual") return ledgerAll().length ? { label: `1년결산 (${yr()}년)`, make: () => pageLedgerAnnual() } : null;
     if (kind === "summary") { const m = curMonth(); return m ? { label: `월별 요약 (${m}월 기준)`, make: () => pageLedgerSummary() } : null; }
     if (kind === "month") { const m = curMonth(); return m ? { label: `${m}월 장부 상세`, make: () => pageLedgerMonth(m) } : null; }
@@ -778,10 +778,17 @@ addEventListener("resize",refit);
     for (let z = z0; z >= 0.7; z = Math.round((z - 0.1) * 10) / 10) { build(Math.round(1080 / z)); await tick(); if (!clipped()) break; }
     return { width: W, height: Math.ceil(wrap.getBoundingClientRect().height), zoom: Math.round((1080 / Wd) * 100) / 100, hA: hAs };
   }
+  /* 홈 박스의 자료 연도: 1월인데 해당년도 점수 기록이 아직 하나도 없으면 전년도를 보여 주고, 첫 기록이 들어오면 해당년도로 돌아와요 */
+  const boxYear = async () => {
+    await window.__albumData;
+    if (!window.ALBUM_BOX) return;
+    const has = (y) => S.games.some((g) => g.gameDate && yearOf(g.gameDate) === y);
+    AL.year = mn(today()) === 1 && S.year === Y() && !has(Y()) && has(Y() - 1) ? Y() - 1 : null;
+  };
   window.AlbumBox = {
     // 가로 홈 왼쪽 접힘·펼침 목록: 기록앨범에서 고를 수 있는 전체 목록을 분류별로. [{g, items:[[kind,라벨]], subs:[{name, unit, items}]}]
     async tree() {
-      await window.__albumData;
+      await boxYear();
       const L = (k) => { const p = boxPick(k); return p ? [k, p.label] : null; };
       const ms = meetings().slice().reverse().map((mt) => [`meet@${mt.date}@${mt.type}`, `${wkDay(mt.date)} ${mt.type} · ${new Set(mt.records.map((r) => r.memberId)).size}명`]);
       const qs = [1, 2, 3, 4].map((q) => L(`q@${q}`)).filter(Boolean); // 분기에버 소분류: 1분기~(진행중인) 이번 분기
@@ -795,10 +802,10 @@ addEventListener("resize",refit);
       ].filter((x) => x.items.length || x.subs.length);
     },
     // [[분류, [[kind, 라벨], …]], …] — 표시할 수 있는 항목만
-    async groups() { await window.__albumData; return BOX_GROUPS.map(([g, ks]) => [g, ks.map((k) => { const p = boxPick(k); return p ? [k, p.label] : null; }).filter(Boolean)]).filter(([, l]) => l.length); },
+    async groups() { await boxYear(); return BOX_GROUPS.map(([g, ks]) => [g, ks.map((k) => { const p = boxPick(k); return p ? [k, p.label] : null; }).filter(Boolean)]).filter(([, l]) => l.length); },
     // W·H: 쓸 수 있는 폭·높이(px). 1080×1920 한 장을 폭과 높이에 모두 맞춰 스크롤 없이 한 화면에 보이게 줄여서 그려요. 반환: {width, height}
     async show(kind, W, H, pin) {
-      await window.__albumData; try { await document.fonts.ready; } catch {} // 글꼴이 다 로드된 뒤 글자 폭을 재야 잘림 판정이 맞아요
+      await boxYear(); try { await document.fonts.ready; } catch {} // 글꼴이 다 로드된 뒤 글자 폭을 재야 잘림 판정이 맞아요
       UZ.mode = null; UZ.U = 1; const p = boxPick(kind); view.textContent = "";
       if (!p) { view.append(h("p", { class: "abmsg" }, "표시할 기록이 없어요.")); return { width: W, height: 80 }; }
       const pg = p.make(), root = pg.root || pg, box = h("div", { id: "abox" });
